@@ -17,7 +17,7 @@
     resetRoom() { R.dc.clearRect(0, 0, RW, RH); R.parts = []; R.vis.clear(); R.fade = 1; },
 
     ensureBg(lv) {
-      const key = lv.floor + '|' + lv.room.key + '|' + lv.seed;
+      const key = lv.floor + '|' + lv.room.key + '|' + lv.seed + '|' + lv.room.grid + '|' + (lv.room.sd || []).join();
       if (key !== R.bgKey) { R.bg = G.Art.buildRoomBg(lv); R.bgKey = key; R.resetRoom(); }
     },
 
@@ -72,6 +72,18 @@
         case 'down': R.burst(ev.x, ev.y, 20, G.PCOL[ev.s].main, 160, 0.8, 4, 100); A.play('down'); R.banner(`${G.PCOL[ev.s].name} пал!`, 'Встаньте рядом, чтобы поднять', G.PCOL[ev.s].light, 2.2); break;
         case 'revive': R.ring(ev.x, ev.y, G.PCOL[ev.s].light, 70); R.burst(ev.x, ev.y, 20, G.PCOL[ev.s].light, 150, 0.7, 3); A.play('revive'); break;
         case 'bone': R.burst(ev.x, ev.y, 8, '#fff0c0', 100, 0.4, 2.5); A.play('bone'); break;
+        case 'coin': R.burst(ev.x, ev.y, 8, '#ffd040', 100, 0.4, 2.5); A.play('coin'); break;
+        case 'dig': R.burst(ev.x, ev.y + 6, 10, '#6b4a3a', 120, 0.5, 3.5, 200); A.play('thud', 0.7); break;
+        case 'block': R.burst(ev.x, ev.y, 5, '#e8e0d0', 150, 0.25, 2.5); A.play('blip', 0.6); break;
+        case 'cast':
+          R.ring(ev.x, ev.y, '#c070ff', 240);
+          for (const [x, y] of ev.pts) { R.burst(x, y, 8, '#d090ff', 80, 0.5, 3, -60); }
+          A.play('charge', 1.6);
+          break;
+        case 'buy': R.burst(ev.x, ev.y - 20, 14, '#ffd040', 160, 0.5, 3); A.play('item'); break;
+        case 'secret': R.burst(ev.x, ev.y, 26, '#c8b8a0', 200, 0.7, 4, 120); R.shake = Math.max(R.shake, 6); A.play('thud', 0.6); R.banner('Тайная комната!', '', '#c8f0ff', 2); break;
+        case 'crack': R.burst(ev.x, ev.y, 6, '#a89880', 120, 0.4, 3, 150); A.play('thud', 1.8); break;
+        case 'wave': R.banner(`Волна ${ev.n} из ${ev.of}`, '', '#ff9a60', 1.6); A.play('roar'); break;
         case 'heal': R.burst(ev.x, ev.y, 10, '#ff5070', 100, 0.5, 3); A.play('heal'); break;
         case 'item': {
           const it = G.ITEMS[ev.item];
@@ -103,10 +115,31 @@
           const U = G.UPGRADES.find((u) => u.id === ev.id);
           R.ring(ev.x, ev.y, '#ffd36b', 110); R.burst(ev.x, ev.y - 20, 40, '#ffd36b', 220, 0.9, 3.5, 80);
           R.shake = Math.max(R.shake, 5); A.play('item');
-          R.banner(`${U.name} — ур. ${ev.lvl}`, U.desc, '#ffd36b', 2.6);
+          R.banner(`${U.name} — ур. ${ev.lvl}`, U.id === 'library' ? 'Открыты: ' + G.TIER_NAMES(ev.lvl).join(', ') : U.desc, '#ffd36b', U.id === 'library' ? 4 : 2.6);
           break;
         }
-        case 'deny': A.play('thud'); if (ev.s === R.mySlot) R.banner(ev.why === 'max' ? 'Уже максимальный уровень' : `Не хватает ${ev.need} костей`, '', '#ff8a8a', 1.4); break;
+        case 'job': {
+          R.burst(ev.x, ev.y - 10, 12, '#ffd36b', 120, 0.5, 3); A.play('blip');
+          if (ev.s === R.mySlot) { const J = ev.job && G.JOBS[ev.job]; R.banner(J ? `${ev.n} — ${J.name}` : `${ev.n} отдыхает`, J ? J.desc : 'Работу можно назначить снова', '#efe0c0', 1.8); }
+          break;
+        }
+        case 'cls': {
+          R.ring(ev.x, ev.y, '#c8e0ff', 70); A.play('warp');
+          if (ev.s === R.mySlot) { const C = G.CLASSES[ev.cl]; R.banner(`Облик: ${C.name}`, C.desc, '#c8e0ff', 2.2); }
+          break;
+        }
+        case 'deny': {
+          A.play('thud');
+          const msg = { max: 'Уже максимальный уровень', coins: `Не хватает ${ev.need} монет`, hp: 'Слишком мало сердец для сделки', full: 'Здоровье и так полное', bones: `Не хватает ${ev.need} костей` }[ev.why] || ev.why;
+          if (ev.s === R.mySlot) R.banner(msg, '', '#ff8a8a', 1.4);
+          break;
+        }
+        case 'special': {
+          const S = { shop: ['Лавка', 'Монеты — на артефакты и сердца'], deal: ['Алтарь сделки', 'Артефакт за одно сердце навсегда'], challenge: ['Комната испытания', 'Переживите три волны — получите награду'], secret: ['Тайная комната', ''] }[ev.ty];
+          if (S && ev.ty !== 'secret') R.banner(S[0], S[1], ev.ty === 'deal' ? '#ff6070' : ev.ty === 'shop' ? '#ffd36b' : '#ff9a60', 2.4);
+          break;
+        }
+        case 'won': R.banner('Испытание пройдено!', 'Награда ждёт', '#8aff9a', 2.4); A.play('clear'); break;
         case 'cageopen': R.banner('Клетка открыта!', 'Освободите пленника', '#efe0c0', 2); break;
         case 'rescue': R.ring(ev.x, ev.y, '#ffd36b', 80); R.burst(ev.x, ev.y, 30, '#f4f0ff', 180, 0.8, 3); A.play('revive');
           R.banner(`${ev.n} вступает в культ!`, 'Последователь ждёт вас в лагере', '#efe0c0', 3); break;
@@ -144,7 +177,9 @@
       candles.forEach(([x, y], i) => G.Art.candle(c, x, y, t, i * 2.3));
       if (hub) G.Art.portal(c, G.PORTAL.x, G.PORTAL.y, t, snap.pt || 0);
       if (lv.room.trap) G.Art.trapdoor(c, 9 * T + T / 2, 5 * T + T / 2, t);
-      for (const pd of lv.room.pedestals) G.Art.pedestal(c, pd.x, pd.y, pd.item, pd.taken, t);
+      if (lv.room.type === 'shop') G.Art.merchant(c, 9 * T + T / 2, 2 * T + 10, t);
+      if (lv.room.type === 'deal') G.Art.altar(c, 9 * T + T / 2, 2 * T + 20, t);
+      for (const pd of lv.room.pedestals) G.Art.pedestal(c, pd.x, pd.y, pd.item, pd.taken, t, pd);
 
       // подбираемое
       for (const k of snap.k) G.Art.pickup(c, { id: k[0], ty: k[1], x: k[2], y: k[3] }, t);
@@ -164,7 +199,7 @@
       const ents = [];
       for (const e of snap.e) {
         const v = smooth('e' + e[0], e[2], e[3]);
-        ents.push({ kind: 'e', y: v.y, o: { id: e[0], ty: e[1], x: v.x, y: v.y, a: e[4], st: e[5], f: e[6], h: e[7], sp: e[8], r: e[9], fx: e[10] || 0 } });
+        ents.push({ kind: 'e', y: v.y, o: { id: e[0], ty: e[1], x: v.x, y: v.y, a: e[4], st: e[5], f: e[6], h: e[7], sp: e[8], r: e[9], fx: e[10] || 0, ch: e[11] || 0 } });
       }
       for (const p of snap.p) {
         let x = p.x, y = p.y, mv, a = p.a, rl = p.rl;
@@ -179,17 +214,19 @@
       if (hub) {
         for (const U of G.UPGRADES) ents.push({ kind: 'b', y: (U.ty + U.h) * T - 6, o: U });
         ents.push({ kind: 'fire', y: G.CAMPFIRE.y + 12 });
+        ents.push({ kind: 'mirror', y: (G.MIRROR.ty + G.MIRROR.h) * T - 8 });
         for (const f of snap.fo || []) {
           const v = smooth('f' + f[0], f[1], f[2]);
-          ents.push({ kind: 'f', y: v.y, o: { id: f[0], x: v.x, y: v.y, kind: f[3], col: f[4], name: f[5], mv: f[6] } });
+          ents.push({ kind: 'f', y: v.y, o: { id: f[0], x: v.x, y: v.y, kind: f[3], col: f[4], name: f[5], mv: f[6], job: f[7] } });
         }
       }
       if (lv.cage && !lv.cage.freed) ents.push({ kind: 'cage', y: lv.cage.y + 14, o: lv.cage });
       ents.sort((a, b) => a.y - b.y);
       for (const en of ents) {
         if (en.kind === 'b') { G.Art.building(c, en.o, (lv.up || {})[en.o.id] || 0, t); continue; }
+        if (en.kind === 'mirror') { G.Art.mirrorObj(c, t); continue; }
         if (en.kind === 'fire') { G.Art.campfire(c, G.CAMPFIRE.x, G.CAMPFIRE.y, t); continue; }
-        if (en.kind === 'f') { G.Art.follower(c, en.o, t, true); continue; }
+        if (en.kind === 'f') { G.Art.follower(c, en.o, t, true); if (en.o.job) G.Art.jobBadge(c, en.o.x + 12, en.o.y - 30, en.o.job); continue; }
         if (en.kind === 'cage') { G.Art.cage(c, en.o.x, en.o.y, en.o.f, t, lv.room.cleared); continue; }
         if (en.kind === 'e') {
           const e = en.o;
@@ -205,6 +242,7 @@
             G.Art.beam(c, p.x + Math.cos(p.a) * 18, p.y - 6 + Math.sin(p.a) * 14, p.a, p.bm[0], t, p.sl, p.ss ? p.ss[0] : 3.5);
             if (p.bm[1]) G.Art.beam(c, p.x - Math.cos(p.a) * 18, p.y - 6 - Math.sin(p.a) * 14, p.a + Math.PI, p.bm[1], t, p.sl, p.ss ? p.ss[0] : 3.5);
           }
+          if (p.of) { c.save(); c.globalAlpha = 0.35; G.Art.player(c, { ...p, mv: 0 }, t, false); c.restore(); G.Art.nameTag(c, p.x, p.y - 50, (p.nm || '') + ' — нет связи', G.PCOL[p.sl]); continue; }
           G.Art.player(c, p, t, view.showNames && p.id !== view.meId);
           if (p.ch > 0 && !p.dn) G.Art.chargeOrb(c, p.x + Math.cos(p.a) * 22, p.y - 8 + Math.sin(p.a) * 16, p.ch, t, p.sl);
           if (p.mo && !p.dn) for (let i = 0; i < p.mo; i++) {
@@ -323,7 +361,12 @@
         // кости
         c.save(); c.translate(x + 12, y + 50); c.rotate(-0.3); G.Art.boneShape(c, 0, 0, 0.45); c.restore();
         c.font = 'bold 12px "Trebuchet MS", sans-serif'; c.fillStyle = '#efe0c0';
-        c.fillText('× ' + p.bn + (snap.sc === 'hub' ? '' : ''), x + 24, y + 54);
+        c.fillText('× ' + p.bn, x + 24, y + 54);
+        if (snap.sc !== 'hub') {
+          const cx2 = x + 24 + c.measureText('× ' + p.bn).width + 18;
+          G.Art.coin(c, cx2, y + 50, 0.7, 0);
+          c.fillStyle = '#ffd36b'; c.fillText('× ' + (p.cn || 0), cx2 + 9, y + 54);
+        }
         // предметы
         const its = isMe && G.Settings.data.showItems ? [] : p.it || [];
         for (let j = 0; j < Math.min(its.length, 6); j++) G.Art.itemIcon(c, its[its.length - 1 - j], x + 160 - j * 20, y + 48, 0.45, t);
@@ -332,7 +375,7 @@
       // этаж
       c.font = '13px "Trebuchet MS", sans-serif'; c.fillStyle = 'rgba(239,224,192,0.75)'; c.textAlign = 'left';
       if (snap.sc === 'hub') {
-        c.fillText(`Лагерь культа · ${G.Settings.k('use')} — улучшить постройку`, 22, 90);
+        c.fillText(`Лагерь культа · ${G.Settings.k('use')} — постройки, работа для последователей, облик у зеркала`, 22, 90);
         const x = G.VW - 20;
         c.textAlign = 'right'; c.font = 'bold 22px "Trebuchet MS", sans-serif'; c.fillStyle = '#efe0c0';
         c.fillText(snap.bank, x - 34, 42);
@@ -403,6 +446,36 @@
       const c = R.c, me = view.me;
       if (!me) return;
       c.save(); c.translate(G.OX, G.OY);
+      const K = G.Settings.k('use');
+      const box = (cx, cy, below, lines, colors) => {
+        c.font = 'bold 15px "Trebuchet MS", sans-serif';
+        const w = Math.max(...lines.map((l) => c.measureText(l).width)) + 24, h = 14 + lines.length * 21;
+        const bx = G.clamp(cx - w / 2, 4, RW - w - 4), by = below ? cy + 30 : cy - h - 40;
+        c.fillStyle = 'rgba(14,8,20,0.92)'; G.Art.rr(c, bx, by, w, h, 10); c.fill();
+        c.strokeStyle = '#6a5a76'; c.lineWidth = 2; c.stroke(); c.textAlign = 'left';
+        lines.forEach((l, i) => { c.font = (i === 0 ? 'bold ' : '') + '14px "Trebuchet MS", sans-serif'; c.fillStyle = colors[i] || '#d8c8e0'; c.fillText(l, bx + 12, by + 22 + i * 21); });
+      };
+      // последователь рядом — назначить работу
+      let nf = null, bd = 36;
+      for (const f of snap.fo || []) { const d = G.dist(me.x, me.y, f[1], f[2]); if (d < bd) { bd = d; nf = f; } }
+      if (nf) {
+        const J = nf[7] && G.JOBS[nf[7]];
+        const built = G.UPGRADES.some((U) => ((lv.up || {})[U.id] || 0) > 0);
+        box(nf[1], nf[2], nf[2] < 200, [nf[5] + (J ? ` — ${J.name}` : ' — отдыхает'), J ? J.desc : 'Можно поставить работать при постройке', built ? `${K} — сменить работу` : 'Сначала постройте что-нибудь'],
+          ['#ffd36b', '#d8c8e0', built ? '#8aff9a' : '#9a88a6']);
+        c.restore(); return;
+      }
+      // зеркало обликов
+      const M = G.MIRROR, mx = (M.tx + M.w / 2) * T, my = (M.ty + M.h / 2) * T;
+      if (G.dist(me.x, me.y, mx, my) < M.w * T * 0.5 + 38) {
+        const mine = snap.p.find((p) => p.id === view.meId) || {};
+        const C = G.CLASSES[mine.cl || 0];
+        const sv = { best: snap.bst || 0, followers: { length: snap.nf || 0 } };
+        const locked = G.CLASSES.filter((k) => !k.ok(sv)).map((k) => `${k.name}: ${k.need}`);
+        box(mx, (M.ty + M.h) * T, true, [`Зеркало обликов · сейчас: ${C.name}`, C.desc, `${K} — сменить облик`, ...locked.map((l) => 'Закрыто · ' + l)],
+          ['#c8e0ff', '#d8c8e0', '#8aff9a', '#9a88a6', '#9a88a6']);
+        c.restore(); return;
+      }
       for (const U of G.UPGRADES) {
         const cx = (U.tx + U.w / 2) * T, cy = (U.ty + U.h / 2) * T;
         if (G.dist(me.x, me.y, cx, cy) >= Math.max(U.w, U.h) * T * 0.5 + 38) continue;
@@ -450,6 +523,8 @@
         G.Art.rr(c, x, y, cw, ch, 2); c.fill();
         if (m.ty === 'boss') { c.fillStyle = '#e0304a'; c.beginPath(); c.arc(x + cw / 2, y + ch / 2, 3, 0, Math.PI * 2); c.fill(); }
         if (m.ty === 'treasure') { c.fillStyle = '#ffd36b'; c.beginPath(); c.arc(x + cw / 2, y + ch / 2, 3, 0, Math.PI * 2); c.fill(); }
+        const SC = { shop: '#f0c040', deal: '#ff4060', challenge: '#ff9a60', secret: '#9ad8ff' }[m.ty];
+        if (SC) { c.fillStyle = SC; c.fillRect(x + cw / 2 - 2.5, y + ch / 2 - 2.5, 5, 5); }
       }
     },
 

@@ -81,9 +81,12 @@
     const key = lv.floor + '|' + lv.room.key;
     if (R.infoKey !== key) { R.infoKey = key; R.infoT = t; }
     let entries = [], title = '';
+    const prices = {};
     if (R.lastPick && t - R.lastPick.t < 4) { entries = [R.lastPick.item]; title = 'Получено'; }
     else {
-      entries = lv.room.pedestals.filter((p) => !p.taken).map((p) => p.item);
+      const peds = lv.room.pedestals.filter((p) => !p.taken && p.item);
+      for (const p of peds) if (p.price) prices[p.item] = p.cur === 'hp' ? `Цена: ${p.price / 2} сердце навсегда` : `Цена: ${p.price} монет`;
+      entries = peds.map((p) => p.item);
       title = entries.length > 1 ? 'Артефакты в комнате' : 'Артефакт в комнате';
     }
     if (!entries.length) return;
@@ -93,7 +96,7 @@
     const alpha = fresh ? 1 : 0.6;
     c.save(); c.globalAlpha = alpha;
     c.font = '12.5px "Trebuchet MS", sans-serif';
-    const blocks = entries.map((id) => ({ id, it: G.ITEMS[id], lines: wrap(c, G.ITEMS[id].desc, w - 70) }));
+    const blocks = entries.map((id) => ({ id, it: G.ITEMS[id], lines: wrap(c, G.ITEMS[id].desc, w - 70).concat(prices[id] ? [prices[id]] : []) }));
     const h = 24 + blocks.reduce((s, b) => s + Math.max(46, 26 + b.lines.length * 15), 0) + 4;
     const y = G.OY + 4;
     panel(c, x, y, w, h);

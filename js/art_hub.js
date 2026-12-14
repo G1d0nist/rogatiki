@@ -24,6 +24,7 @@
     };
     path(cf.x, cf.y, pt.x, pt.y);
     for (const U of G.UPGRADES) path(cf.x, cf.y, (U.tx + U.w / 2) * T, (U.ty + U.h / 2) * T);
+    path(cf.x, cf.y, (G.MIRROR.tx + G.MIRROR.w / 2) * T, (G.MIRROR.ty + G.MIRROR.h / 2) * T);
     c.fillStyle = '#3a3026'; ell(c, cf.x, cf.y, 104, 78); c.fill();
     c.fillStyle = '#4a3d30'; ell(c, cf.x, cf.y, 94, 68); c.fill();
     c.fillStyle = 'rgba(0,0,0,0.15)';

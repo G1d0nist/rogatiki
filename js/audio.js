@@ -67,6 +67,7 @@
         case 'hurt': A.tone('sawtooth', 400, 80, 0.3, 0.18); A.noise(0.2, 0.2, 700); break;
         case 'roll': A.noise(0.22, 0.12, 400, 2, 0, 'bandpass', 2400); break;
         case 'pickup': [0, 0.06, 0.12].forEach((w, i) => A.tone('square', 520 * [1, 1.26, 1.5][i], 520 * [1, 1.26, 1.5][i], 0.09, 0.07, w)); break;
+        case 'coin': A.tone('square', 1400, 1400, 0.05, 0.06); A.tone('square', 1900, 1900, 0.12, 0.06, 0.05); break;
         case 'bone': A.tone('triangle', 900, 1300, 0.07, 0.12); A.tone('triangle', 1300, 1700, 0.07, 0.1, 0.06); break;
         case 'heal': [0, 0.08, 0.16].forEach((w, i) => A.tone('sine', [523, 659, 784][i], [523, 659, 784][i], 0.18, 0.14, w)); break;
         case 'item': [0, 0.1, 0.2, 0.32].forEach((w, i) => A.tone('triangle', [392, 523, 659, 1046][i], [392, 523, 659, 1046][i], 0.35, 0.16, w)); break;

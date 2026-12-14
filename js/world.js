@@ -39,6 +39,31 @@
     vamp: { shot: 2, name: 'Вампирский зуб', desc: 'Каждые 15 убийств лечат половинку сердца', apply: (s) => { s.vamp = 1; } },
   };
   const ITEM_IDS = Object.keys(G.ITEMS);
+  // Библиотека открывает артефакты по уровням
+  const TIERS = { boom: 1, boomer: 1, crystal: 1, comet: 1, veil: 1, magnet: 1, crown: 2, echo: 2, charge: 2, moths: 2, beam: 3, vamp: 3 };
+  for (const k in TIERS) G.ITEMS[k].tier = TIERS[k];
+  G.TIER_NAMES = (lvl) => ITEM_IDS.filter((id) => (G.ITEMS[id].tier || 0) === lvl).map((id) => G.ITEMS[id].name);
+
+  // ---------- Облики (персонажи) ----------
+  G.CLASSES = [
+    { id: 'horn', name: 'Рогатик', desc: 'Обычный культист без сильных и слабых сторон', mod() {}, ok: () => true },
+    { id: 'swift', name: 'Шустрик', desc: 'Быстрее и чаще стреляет, но слабее и на сердце меньше', ok: () => true,
+      mod(s, p) { s.speed *= 1.18; s.delay *= 0.84; s.dmg -= 0.6; p.maxHp -= 2; } },
+    { id: 'brute', name: 'Толстолоб', desc: 'Крепче и бьёт сильнее, но медленный', need: 'Дойдите до 2 этажа', ok: (sv) => sv.best >= 2,
+      mod(s, p) { s.speed *= 0.88; s.dmg += 1.2; s.delay *= 1.12; p.maxHp += 2; } },
+    { id: 'witch', name: 'Ведунья', desc: 'Начинает с Кольцом мотыльков, урон чуть ниже', need: 'Соберите 6 последователей', ok: (sv) => sv.followers.length >= 6,
+      mod(s) { s.dmg -= 0.4; }, items: ['moths'] },
+  ];
+  G.MIRROR = { tx: 12, ty: 2, w: 2, h: 2 };
+  // Работы последователей при постройках
+  G.JOBS = {
+    heart: { name: 'Знахарь', desc: '+½ сердца в начале забега' },
+    forge: { name: 'Кузнец', desc: 'урон +0.25' },
+    candle: { name: 'Свечник', desc: 'скорострельность +3%' },
+    luck: { name: 'Счастливчик', desc: '+2 монеты в начале забега' },
+    shrine: { name: 'Жрец', desc: '+2 кости подношений' },
+    library: { name: 'Книжник', desc: 'шанс лишнего артефакта в сокровищнице' },
+  };
 
   // ---------- Сохранение (у хоста) ----------
   G.Save = {
@@ -56,6 +81,7 @@
     { id: 'candle', name: 'Свечная башня', desc: 'Скорострельность +7%', cost: [10, 25, 50], tx: 2, ty: 7, w: 2, h: 2 },
     { id: 'luck', name: 'Тотем Удачи', desc: 'Больше костей и сердец с врагов', cost: [12, 30, 55], tx: 15, ty: 7, w: 2, h: 2 },
     { id: 'shrine', name: 'Святилище', desc: 'Последователи приносят больше костей', cost: [15, 35, 60], tx: 8, ty: 8, w: 3, h: 2 },
+    { id: 'library', name: 'Библиотека', desc: 'Открывает новые артефакты для забегов', cost: [20, 45, 80], tx: 5, ty: 2, w: 2, h: 2 },
   ];
   G.MAX_FOLLOWERS = 12;
   G.PORTAL = { x: 9 * 48 + 24, y: 1.7 * 48, r: 64 };
@@ -79,10 +105,24 @@
     fly: { hp: 5, r: 11, spd: 95, dmg: 1, fly: true },
     spitter: { hp: 13, r: 17, spd: 30, dmg: 1 },
     charger: { hp: 18, r: 18, spd: 60, dmg: 1 },
+    shield: { hp: 16, r: 17, spd: 52, dmg: 1 },
+    mole: { hp: 12, r: 16, spd: 125, dmg: 1 },
+    splitter: { hp: 17, r: 19, spd: 60, dmg: 1 },
+    priest: { hp: 13, r: 15, spd: 55, dmg: 1 },
+    turret: { hp: 20, r: 18, spd: 0, dmg: 1 },
     bloom: { hp: 200, r: 52, spd: 40, dmg: 2, boss: true, name: 'Гнилоцвет' },
     shepherd: { hp: 270, r: 40, spd: 60, dmg: 2, boss: true, fly: true, name: 'Пастырь Свечей' },
   };
   G.EDEF = EDEF;
+  G.hidden = (e) => e.st === 't' || e.st === 'u';
+  // Пулы врагов по этажам
+  const POOLS = {
+    1: ['slime', 'slime', 'fly', 'fly', 'spitter', 'splitter', 'turret'],
+    2: ['slime', 'fly', 'spitter', 'charger', 'charger', 'shield', 'mole', 'splitter', 'priest', 'turret'],
+    3: ['fly', 'spitter', 'charger', 'shield', 'shield', 'mole', 'mole', 'priest', 'turret', 'splitter', 'slime'],
+  };
+  // Чемпионы: 1 алый (вдвое крепче), 2 золотой (быстрее), 3 фиолетовый (взрывается пулями)
+  G.CHAMP = { 1: { name: 'алый', col: '#ff4050' }, 2: { name: 'золотой', col: '#ffd040' }, 3: { name: 'фиолетовый', col: '#b070ff' } };
 
   class World {
     constructor(seed, save) {
@@ -136,17 +176,38 @@
       if (this.players.length && this.players.every((p) => p.downed)) this.gameOver();
     }
     playerById(id) { return this.players.find((p) => p.id === id); }
+    // Потеря связи: игрок «замирает» и ждёт переподключения
+    setOffline(id, off) {
+      const p = this.playerById(id);
+      if (!p) return;
+      p.off = off; p.input = { mx: 0, my: 0, ax: 1, ay: 0, fire: false };
+      if (!off) { p.inv = 2; p.tp++; }
+      this.rev++;
+      if (off && this.players.length && this.players.every((q) => q.downed || q.off)) this.gameOver();
+    }
+    rebindPlayer(oldId, newId) {
+      const p = this.playerById(oldId);
+      if (!p) return false;
+      p.id = newId;
+      this.setOffline(newId, false);
+      return true;
+    }
 
     upLvl(id) { return this.save.up[id] || 0; }
     // Характеристики с учётом построек лагеря
+    workers(job) { return this.save.followers.filter((f) => f.job === job).length; }
     resetPlayer(p) {
       const s = baseStats();
-      s.dmg += 0.5 * this.upLvl('forge');
-      s.delay *= Math.pow(0.93, this.upLvl('candle'));
+      s.dmg += 0.5 * this.upLvl('forge') + 0.25 * this.workers('forge');
+      s.delay *= Math.pow(0.93, this.upLvl('candle')) * Math.pow(0.97, this.workers('candle'));
       p.stats = s;
-      p.maxHp = 6 + 2 * this.upLvl('heart');
+      p.maxHp = 6 + 2 * this.upLvl('heart') + this.workers('heart');
+      const C = G.CLASSES[p.cl || 0] || G.CLASSES[0];
+      C.mod(s, p);
+      s.dmg = Math.max(1, s.dmg);
       p.hp = p.maxHp;
-      p.items = []; p.bones = 0; p.kills = 0; p.charge = 0; p.echoQ = []; p.downed = false; p.revive = 0; p.inv = 0;
+      p.items = []; p.bones = 0; p.coins = 0; p.kills = 0;
+      for (const id of C.items || []) { p.items.push(id); G.ITEMS[id].apply(p.stats, p); } p.charge = 0; p.echoQ = []; p.downed = false; p.revive = 0; p.inv = 0;
     }
 
     // ---------- Лагерь ----------
@@ -158,6 +219,8 @@
       for (let y = 0; y < H; y++) { g[y * W] = TILE.WALL; g[y * W + W - 1] = TILE.WALL; }
       for (const U of G.UPGRADES) for (let y = U.ty; y < U.ty + U.h; y++) for (let x = U.tx; x < U.tx + U.w; x++) g[y * W + x] = TILE.BUILD;
       g[5 * W + 9] = TILE.BUILD; // костёр
+      const M = G.MIRROR;
+      for (let y = M.ty; y < M.ty + M.h; y++) for (let x = M.tx; x < M.tx + M.w; x++) g[y * W + x] = TILE.BUILD;
       const rm = { key: 'hub', x: 4, y: 4, type: 'hub', grid: g.map((v) => String.fromCharCode(48 + v)).join(''), doors: {}, cleared: true, pedestals: [], pickups: [], trap: false, spawns: [], visited: true, seen: true };
       this.rooms = new Map([['hub', rm]]);
       this.room = null;
@@ -168,14 +231,14 @@
       // последователи бродят по лагерю
       this.followers = this.save.followers.map((f, i) => {
         const a = (i / Math.max(1, this.save.followers.length)) * Math.PI * 2;
-        return { id: this.id(), name: f.name, kind: f.kind, col: f.col, x: G.CAMPFIRE.x + Math.cos(a) * 80, y: G.CAMPFIRE.y + Math.sin(a) * 60, tx: 0, ty: 0, t: Math.random() * 2, mv: 0 };
+        return { id: this.id(), si: i, name: f.name, kind: f.kind, col: f.col, x: G.CAMPFIRE.x + Math.cos(a) * 80, y: G.CAMPFIRE.y + Math.sin(a) * 60, tx: 0, ty: 0, t: Math.random() * 2, mv: 0 };
       });
       this.portalT = 0;
       this.ev({ k: 'hub' });
       if (this.afterRun) {
         this.afterRun = false;
         const per = 1 + this.upLvl('shrine');
-        const off = this.followers.length * per;
+        const off = this.followers.length * per + 2 * this.workers('shrine');
         if (off > 0) {
           this.save.bones += off; G.Save.write(this.save);
           this.ev({ k: 'offering', n: off });
@@ -188,7 +251,7 @@
       this.seed = (Math.random() * 1e9) >>> 0;
       this.floor = 1; this.usedItems = []; this.runReward = null; this.state = 'play';
       this.followers = [];
-      for (const p of this.players) this.resetPlayer(p);
+      for (const p of this.players) { this.resetPlayer(p); p.coins = 2 * this.workers('luck'); }
       this.room = null; this.pickups = [];
       this.genFloor();
       this.ev({ k: 'floor', f: 1 });
@@ -207,6 +270,43 @@
     }
 
     goHub() { this.genHub(); this.rev++; }
+
+    nearFollower(p) {
+      let best = null, bd = 36;
+      for (const f of this.followers) { const d = G.dist(p.x, p.y, f.x, f.y); if (d < bd) { bd = d; best = f; } }
+      return best;
+    }
+    nearMirror(p) {
+      const M = G.MIRROR;
+      return G.dist(p.x, p.y, (M.tx + M.w / 2) * T, (M.ty + M.h / 2) * T) < M.w * T * 0.5 + 38;
+    }
+    // Сменить работу последователя по кругу: отдых → постройки, где есть место
+    cycleJob(p, f) {
+      const sf = this.save.followers[f.si];
+      if (!sf) return;
+      const opts = [null, ...G.UPGRADES.filter((U) => this.upLvl(U.id) > 0).map((U) => U.id)];
+      let i = opts.indexOf(sf.job || null);
+      for (let k = 0; k < opts.length; k++) {
+        i = (i + 1) % opts.length;
+        const j = opts[i];
+        if (j === null || this.workers(j) < this.upLvl(j)) break;
+      }
+      sf.job = opts[i] || undefined;
+      G.Save.write(this.save);
+      for (const q of this.players) this.resetPlayer(q);
+      f.t = 0;
+      this.ev({ k: 'job', s: p.slot, n: f.name, job: sf.job || null, x: f.x, y: f.y });
+    }
+    cycleClass(p) {
+      const n = G.CLASSES.length;
+      let i = p.cl || 0;
+      for (let k = 0; k < n; k++) { i = (i + 1) % n; if (G.CLASSES[i].ok(this.save)) break; }
+      p.cl = i;
+      this.resetPlayer(p);
+      this.rev++;
+      const M = G.MIRROR;
+      this.ev({ k: 'cls', s: p.slot, cl: i, x: (M.tx + M.w / 2) * T, y: (M.ty + M.h / 2) * T });
+    }
 
     nearBuilding(p) {
       for (const U of G.UPGRADES) {
@@ -232,13 +332,22 @@
 
     updateHub(dt) {
       for (const p of this.players) {
-        if (p.useReq) { p.useReq = false; const U = this.nearBuilding(p); if (U) this.buyUpgrade(p, U); }
+        if (p.useReq) {
+          p.useReq = false;
+          const f = this.nearFollower(p);
+          if (f) this.cycleJob(p, f);
+          else if (this.nearMirror(p)) this.cycleClass(p);
+          else { const U = this.nearBuilding(p); if (U) this.buyUpgrade(p, U); }
+        }
       }
       // последователи
       for (const f of this.followers) {
         f.t -= dt;
+        const job = (this.save.followers[f.si] || {}).job;
+        const U = job && G.UPGRADES.find((u) => u.id === job);
         if (f.t <= 0) {
-          if (Math.random() < 0.45) { const a = Math.random() * Math.PI * 2; f.tx = G.CAMPFIRE.x + Math.cos(a) * 70; f.ty = G.CAMPFIRE.y + Math.sin(a) * 55; }
+          if (U) { f.tx = (U.tx + U.w / 2) * T + (Math.random() - 0.5) * U.w * T; f.ty = (U.ty < 5 ? (U.ty + U.h) * T + 18 : U.ty * T - 14) + (Math.random() - 0.5) * 20; }
+          else if (Math.random() < 0.45) { const a = Math.random() * Math.PI * 2; f.tx = G.CAMPFIRE.x + Math.cos(a) * 70; f.ty = G.CAMPFIRE.y + Math.sin(a) * 55; }
           else { f.tx = T * (1.5 + Math.random() * 16); f.ty = T * (2.5 + Math.random() * 6.5); }
           f.t = 3 + Math.random() * 5;
         }
@@ -251,7 +360,7 @@
         }
       }
       // портал: все живые игроки в круге
-      const alive = this.players;
+      const alive = this.players.filter((p) => !p.off);
       const inside = alive.filter((p) => G.dist(p.x, p.y, G.PORTAL.x, G.PORTAL.y) < G.PORTAL.r);
       this.portalIn = inside.length;
       if (alive.length && inside.length === alive.length) {
@@ -279,7 +388,7 @@
     genFloor() {
       const r = G.rng(this.seed * 7 + this.floor * 1013);
       const np = Math.max(1, this.players.length);
-      const target = 7 + this.floor * 2 + Math.min(2, np - 1);
+      const target = 9 + this.floor * 2 + Math.min(2, np - 1);
       let rooms;
       for (let attempt = 0; attempt < 200; attempt++) {
         rooms = new Map();
@@ -305,13 +414,29 @@
         if (rooms.size < target) continue;
         // тупики
         const dead = [...rooms.values()].filter((rm) => !(rm.x === 4 && rm.y === 4) && nbCount(rm.x, rm.y) === 1);
-        if (dead.length < 2) continue;
+        if (dead.length < (attempt < 150 ? 4 : 2)) continue;
         dead.sort((a, b) => (Math.abs(b.x - 4) + Math.abs(b.y - 4)) - (Math.abs(a.x - 4) + Math.abs(a.y - 4)));
         const bossRoom = dead[0];
         if (Math.abs(bossRoom.x - 4) + Math.abs(bossRoom.y - 4) < 3) continue;
         bossRoom.type = 'boss';
         dead[1].type = 'treasure';
         rooms.get('4,4').type = 'start';
+        // особые комнаты в остальных тупиках
+        const specials = ['shop'];
+        if (r() < 0.65) specials.push('deal');
+        if (r() < 0.7) specials.push('challenge');
+        if (specials.length > 1 && r() < 0.5) specials.push(specials.splice(1, 1)[0]);
+        dead.slice(2).forEach((rm, i) => { if (specials[i]) rm.type = specials[i]; });
+        // тайная комната: пустая клетка рядом с несколькими комнатами (не у босса)
+        const cand = [];
+        for (let y = 0; y <= 8; y++) for (let x = 0; x <= 8; x++) {
+          if (rooms.has(key(x, y))) continue;
+          const nbs = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => rooms.get(key(x + dx, y + dy))).filter(Boolean);
+          if (!nbs.length || nbs.some((m) => m.type !== 'normal' && m.type !== 'start')) continue;
+          cand.push({ x, y, n: nbs.length + r() * 0.9 });
+        }
+        cand.sort((a, b) => b.n - a.n);
+        if (cand.length) rooms.set(key(cand[0].x, cand[0].y), { x: cand[0].x, y: cand[0].y, key: key(cand[0].x, cand[0].y), type: 'secret' });
         break;
       }
       this.rooms = rooms;
@@ -331,9 +456,14 @@
       for (let x = 0; x < W; x++) { g[x] = TILE.WALL; g[(H - 1) * W + x] = TILE.WALL; }
       for (let y = 0; y < H; y++) { g[y * W] = TILE.WALL; g[y * W + W - 1] = TILE.WALL; }
       rm.doors = {};
+      rm.secret = {};
+      const PRI = ['boss', 'treasure', 'shop', 'deal', 'challenge', 'secret'];
       for (const [d, D] of Object.entries(G.DOORS)) {
         const nb = this.rooms.get((rm.x + D.dx) + ',' + (rm.y + D.dy));
-        if (nb) { g[D.ty * W + D.tx] = TILE.DOOR; rm.doors[d] = nb.type === 'boss' || rm.type === 'boss' ? 'boss' : nb.type === 'treasure' || rm.type === 'treasure' ? 'treasure' : 'normal'; }
+        if (!nb) continue;
+        if (nb.type === 'secret') { rm.secret[d] = 0; continue; } // трещина в стене
+        g[D.ty * W + D.tx] = TILE.DOOR;
+        rm.doors[d] = PRI.find((k) => k === nb.type || k === rm.type) || 'normal';
       }
       // камни: симметричные шаблоны
       if (rm.type === 'normal') {
@@ -357,7 +487,7 @@
         }
       }
       rm.grid = g.map((v) => String.fromCharCode(48 + v)).join('');
-      rm.cleared = rm.type !== 'normal' && rm.type !== 'boss';
+      rm.cleared = rm.type !== 'normal' && rm.type !== 'boss' && rm.type !== 'challenge';
       rm.visited = false;
       rm.seen = false;
       rm.pickups = [];
@@ -377,13 +507,31 @@
         }
         const np = Math.max(1, this.players.length);
         const n = 3 + Math.floor(this.floor * 0.8) + Math.floor(r() * 3) + (np - 1);
-        const pool = this.floor === 1 ? ['slime', 'slime', 'fly', 'fly', 'spitter'] :
-          this.floor === 2 ? ['slime', 'fly', 'spitter', 'charger', 'charger'] : ['slime', 'fly', 'spitter', 'spitter', 'charger', 'charger'];
-        for (let i = 0; i < n && cells.length; i++) {
-          const ci = Math.floor(r() * cells.length);
-          const [x, y] = cells.splice(ci, 1)[0];
-          rm.spawns.push({ ty: G.pick(pool, r), x: x * T + T / 2, y: y * T + T / 2 });
-        }
+        rm.spawns = this.rollSpawns(cells, n, r, 1);
+      }
+      if (rm.type === 'challenge') {
+        const reach = this.floodFill(rm.grid, 9, 5), all = [];
+        for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (reach[y * W + x] && Math.abs(x - 9) + Math.abs(y - 5) > 3) all.push([x, y]);
+        rm.waves = [0, 1, 2].map((i) => this.rollSpawns(all.slice(), 3 + this.floor + i, r, 2.5));
+        rm.waveI = 0; rm.spawns = rm.waves[0];
+      }
+      const cy0 = 5 * T + T / 2 + 10;
+      if (rm.type === 'shop') {
+        const ids = this.freshItems(2, r);
+        rm.pedestals.push({ x: 6 * T + T / 2, y: cy0, item: ids[0], taken: false, price: 15 });
+        rm.pedestals.push({ x: 9 * T + T / 2, y: cy0, kind: 'heart', item: null, taken: false, price: 4 });
+        rm.pedestals.push({ x: 12 * T + T / 2, y: cy0, item: ids[1], taken: false, price: 15 });
+      }
+      if (rm.type === 'deal') {
+        const ids = this.freshItems(2, r);
+        rm.pedestals.push({ x: 7 * T + T / 2, y: cy0, item: ids[0], taken: false, price: 2, cur: 'hp' });
+        rm.pedestals.push({ x: 11 * T + T / 2, y: cy0, item: ids[1], taken: false, price: 2, cur: 'hp' });
+      }
+      if (rm.type === 'secret') {
+        const k = 3 + Math.floor(r() * 3);
+        for (let i = 0; i < k; i++) rm.pickups.push({ id: this.id(), ty: r() < 0.6 ? 'bone' : 'coin', x: 6 * T + i * 50, y: 3 * T + r() * 40 });
+        if (r() < 0.45) rm.pedestals.push({ x: 9 * T + T / 2, y: cy0 + 30, item: this.freshItems(1, r)[0], taken: false });
+        else { rm.pickups.push({ id: this.id(), ty: 'heart', x: 8 * T, y: 6 * T }); rm.pickups.push({ id: this.id(), ty: 'heart', x: 11 * T, y: 6 * T }); }
       }
       if (rm.type === 'boss') {
         const bt = this.floor >= this.maxFloor ? 'shepherd' : 'bloom';
@@ -391,16 +539,67 @@
       }
       if (rm.type === 'treasure') {
         const np = this.players.length;
-        const cnt = np >= 3 ? 3 : np === 2 ? 2 : 1;
-        const used = new Set(this.usedItems || []);
-        for (let i = 0; i < cnt; i++) {
-          let id, tries = 0;
-          do { id = G.pick(ITEM_IDS, r); tries++; } while (used.has(id) && tries < 30);
-          used.add(id);
-          rm.pedestals.push({ x: (9 + (i - (cnt - 1) / 2) * 3) * T + T / 2, y: 5 * T + T / 2 + 10, item: id, taken: false });
-        }
-        this.usedItems = [...used];
+        const cnt = (np >= 3 ? 3 : np === 2 ? 2 : 1) + (r() < 0.15 * this.workers('library') ? 1 : 0);
+        this.freshItems(cnt, r).forEach((id, i) => rm.pedestals.push({ x: (9 + (i - (cnt - 1) / 2) * 3) * T + T / 2, y: 5 * T + T / 2 + 10, item: id, taken: false }));
       }
+    }
+
+    // Артефакты, которых ещё не было в этом забеге (с учётом библиотеки)
+    itemPool() { return ITEM_IDS.filter((id) => (G.ITEMS[id].tier || 0) <= this.upLvl('library')); }
+    freshItems(n, r = Math.random) {
+      const pool = this.itemPool();
+      const used = new Set(this.usedItems || []);
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        let id, tries = 0;
+        do { id = G.pick(pool, r); tries++; } while (used.has(id) && tries < 40);
+        used.add(id); out.push(id);
+      }
+      this.usedItems = [...used];
+      return out;
+    }
+
+    // Пробить трещину в стене — открыть тайную комнату
+    openSecret(d, quiet) {
+      const rm = this.room, D = G.DOORS[d];
+      if (!rm.secret || rm.secret[d] === undefined) return;
+      delete rm.secret[d];
+      const i = D.ty * G.RW + D.tx;
+      rm.grid = rm.grid.slice(0, i) + String.fromCharCode(48 + TILE.DOOR) + rm.grid.slice(i + 1);
+      rm.doors[d] = 'secret';
+      const nb = this.rooms.get((rm.x + D.dx) + ',' + (rm.y + D.dy));
+      if (nb) nb.seen = true;
+      this.solid = G.makeSolid(rm.grid, this.isOpen(), false);
+      this.solidFly = G.makeSolid(rm.grid, this.isOpen(), true);
+      this.rev++;
+      if (!quiet) this.ev({ k: 'secret', x: D.tx * T + T / 2, y: D.ty * T + T / 2 });
+    }
+    hitWall(tx, ty, n = 1) {
+      const rm = this.room;
+      if (!rm.secret) return;
+      for (const d in rm.secret) {
+        const D = G.DOORS[d];
+        if (D.tx !== tx || D.ty !== ty) continue;
+        rm.secret[d] += n;
+        this.ev({ k: 'crack', x: tx * T + T / 2, y: ty * T + T / 2 });
+        if (rm.secret[d] >= 4) this.openSecret(d);
+      }
+    }
+
+    // Случайные враги этажа в свободных клетках (cells изменяется)
+    rollSpawns(cells, n, r, champK) {
+      const pool = POOLS[Math.min(3, this.floor)];
+      const champP = (0.06 + 0.07 * (this.floor - 1)) * champK;
+      const out = [];
+      let turrets = 0;
+      for (let i = 0; i < n && cells.length; i++) {
+        const ci = Math.floor(r() * cells.length);
+        const [x, y] = cells.splice(ci, 1)[0];
+        let ty = G.pick(pool, r);
+        if (ty === 'turret' && ++turrets > 2) ty = 'fly';
+        out.push({ ty, x: x * T + T / 2, y: y * T + T / 2, ch: r() < champP ? 1 + Math.floor(r() * 3) : 0 });
+      }
+      return out;
     }
 
     floodFill(grid, sx, sy) {
@@ -423,19 +622,22 @@
       if (this.room) this.room.pickups = this.pickups; // подобранное в прошлой комнате сохраняем
       const rm = this.rooms.get(key);
       this.room = rm;
+      if (!rm.visited && ['shop', 'deal', 'challenge', 'secret'].includes(rm.type)) this.ev({ k: 'special', ty: rm.type });
       rm.visited = true; rm.seen = true;
-      for (const D of Object.values(G.DOORS)) {
+      for (const [d, D] of Object.entries(G.DOORS)) {
         const nb = this.rooms.get((rm.x + D.dx) + ',' + (rm.y + D.dy));
-        if (nb) nb.seen = true;
+        if (nb && rm.doors[d]) nb.seen = true;
       }
       this.bullets = [];
       this.enemies = [];
       this.pickups = rm.pickups || [];
       this.boss = null;
       if (!rm.cleared) {
-        for (const s of rm.spawns) this.spawnEnemy(s.ty, s.x, s.y, 0.7);
+        for (const s of rm.spawns) this.spawnEnemy(s.ty, s.x, s.y, 0.7, s.ch);
         if (rm.type === 'boss') { this.ev({ k: 'boss', n: EDEF[rm.spawns[0].ty].name }); }
+        if (rm.waves) this.ev({ k: 'wave', n: 1, of: rm.waves.length });
       }
+      if (fromDir && rm.secret && rm.secret[fromDir] !== undefined) this.openSecret(fromDir, true); // вышли из тайной комнаты
       this.solid = G.makeSolid(rm.grid, this.isOpen(), false);
       this.solidFly = G.makeSolid(rm.grid, this.isOpen(), true);
       this.placePlayers(fromDir);
@@ -443,7 +645,7 @@
       this.ev({ k: 'room' });
     }
 
-    isOpen() { return this.room.cleared || this.enemies.length === 0; }
+    isOpen() { return this.room.cleared || (this.enemies.length === 0 && !this.room.waves); }
 
     placePlayers(fromDir) {
       // fromDir — сторона, через которую вошли в новую комнату
@@ -464,14 +666,16 @@
       });
     }
 
-    spawnEnemy(ty, x, y, delay = 0) {
+    spawnEnemy(ty, x, y, delay = 0, champ = 0) {
       const d = EDEF[ty];
       const np = Math.max(1, this.players.length);
-      const scale = d.boss ? (1 + 0.2 * (this.floor - 1)) * (1 + 0.4 * (np - 1)) : (1 + 0.35 * (this.floor - 1)) * (1 + 0.15 * (np - 1));
+      let scale = d.boss ? (1 + 0.2 * (this.floor - 1)) * (1 + 0.45 * (np - 1)) : (1 + 0.35 * (this.floor - 1)) * (1 + 0.25 * (np - 1));
+      if (champ === 1) scale *= 2.1; else if (champ) scale *= 1.35;
       const e = {
-        id: this.id(), ty, x, y, vx: 0, vy: 0, r: d.r, hp: d.hp * scale, maxHp: d.hp * scale,
-        a: 0, st: 'i', t: delay + Math.random() * 0.6, flash: 0, spawn: delay, h: 0, phase: 0, cd: 1.5, step: 0,
+        id: this.id(), ty, x, y, vx: 0, vy: 0, r: champ === 1 ? Math.round(d.r * 1.18) : d.r, hp: d.hp * scale, maxHp: d.hp * scale,
+        a: 0, st: 'i', t: delay + Math.random() * 0.6, flash: 0, spawn: delay, h: 0, phase: 0, cd: 1.5, step: 0, champ, fa: Math.random() * 6.28,
       };
+      if (ty === 'turret') e.t = delay + 1 + Math.random() * 1.2;
       this.enemies.push(e);
       if (d.boss) this.boss = e;
       return e;
@@ -497,7 +701,13 @@
         for (const e of dead) this.killEnemy(e);
         this.enemies = this.enemies.filter((e) => e.hp > 0);
       }
-      if (!rm.cleared && this.enemies.length === 0) this.clearRoom();
+      if (!rm.cleared && this.enemies.length === 0) {
+        if (rm.waves && rm.waveI < rm.waves.length - 1) {
+          rm.waveI++;
+          for (const s of rm.waves[rm.waveI]) this.spawnEnemy(s.ty, s.x, s.y, 0.8, s.ch);
+          this.ev({ k: 'wave', n: rm.waveI + 1, of: rm.waves.length });
+        } else this.clearRoom();
+      }
       if (wasOpen !== this.isOpen()) {
         this.solid = G.makeSolid(rm.grid, this.isOpen(), false);
         this.solidFly = G.makeSolid(rm.grid, this.isOpen(), true);
@@ -511,7 +721,7 @@
     nearestPlayer(x, y) {
       let best = null, bd = 1e9;
       for (const p of this.players) {
-        if (p.downed) continue;
+        if (p.downed || p.off) continue;
         const d = (p.x - x) ** 2 + (p.y - y) ** 2;
         if (d < bd) { bd = d; best = p; }
       }
@@ -521,9 +731,10 @@
     updatePlayers(dt) {
       for (const p of this.players) {
         p.inv = Math.max(0, p.inv - dt);
+        if (p.off) continue;
         if (p.downed) {
           // воскрешение: живой товарищ стоит рядом
-          const helper = this.players.find((q) => !q.downed && G.dist(q.x, q.y, p.x, p.y) < 46);
+          const helper = this.players.find((q) => !q.downed && !q.off && G.dist(q.x, q.y, p.x, p.y) < 46);
           if (helper) {
             p.revive += dt / 1.6;
             if (p.revive >= 1) {
@@ -567,7 +778,7 @@
             const mx = p.x + Math.cos(a) * 42, my = p.y - 6 + Math.sin(a) * 32;
             for (const b of this.bullets) if (!b.o && !b.dead && G.dist(mx, my, b.x, b.y) < b.r + 10) { b.dead = 1; }
             if (sting) for (const e of this.enemies) {
-              if (e.spawn > 0 || e.st === 't' || (e.st === 'j' && e.h > 30)) continue;
+              if (e.spawn > 0 || G.hidden(e) || (e.st === 'j' && e.h > 30)) continue;
               if (G.dist(mx, my, e.x, e.y) < e.r + 9) { e.hp -= s.dmg * 0.5; e.flash = 0.08; e.lastPid = p.id; }
             }
           }
@@ -590,7 +801,7 @@
         }
         // контакт с врагами
         for (const e of this.enemies) {
-          if (e.spawn > 0 || (e.st === 'j' && e.h > 20) || e.st === 't') continue;
+          if (e.spawn > 0 || (e.st === 'j' && e.h > 20) || G.hidden(e)) continue;
           if (G.dist(p.x, p.y, e.x, e.y) < G.PLAYER_R + e.r * 0.8) this.hurtPlayer(p, EDEF[e.ty].dmg, e.x, e.y);
         }
       }
@@ -623,7 +834,7 @@
       for (; L < len; L += 6) {
         const tx = Math.floor((ox + Math.cos(a) * L) / T), ty = Math.floor((oy + Math.sin(a) * L) / T);
         const tile = (tx < 0 || ty < 0 || tx >= G.RW || ty >= G.RH) ? TILE.WALL : this.room.grid.charCodeAt(ty * G.RW + tx) - 48;
-        if (s.spectral ? (tile === TILE.WALL || tile === TILE.DOOR) : tile !== TILE.FLOOR) break;
+        if (s.spectral ? (tile === TILE.WALL || tile === TILE.DOOR) : tile !== TILE.FLOOR) return { ox, oy, L, tx, ty, wall: tile === TILE.WALL };
       }
       return { ox, oy, L };
     }
@@ -642,11 +853,13 @@
       const width = 8 + s.size * 0.8 + (s.multi - 1) * 5;
       const dmg = ((s.dmg * 0.1) / s.delay) * 0.9 * (s.charge ? 1.25 : 1) * Math.pow(s.multi, 0.5) * (s.echo ? 1.3 : 1);
       for (const r of res) {
+        if (r.wall && n % 4 === 0) this.hitWall(r.tx, r.ty);
         const dx = Math.cos(r.a), dy = Math.sin(r.a);
         for (const e of this.enemies) {
-          if (e.spawn > 0 || e.hp <= 0 || e.st === 't' || (e.st === 'j' && e.h > 30)) continue;
+          if (e.spawn > 0 || e.hp <= 0 || G.hidden(e) || (e.st === 'j' && e.h > 30)) continue;
           const t = G.clamp((e.x - r.ox) * dx + (e.y - r.oy) * dy, 0, r.L);
           if (G.dist(e.x, e.y, r.ox + dx * t, r.oy + dy * t) > e.r + width / 2) continue;
+          if (this.shieldBlock(e, dx, dy)) { if (n % 3 === 0) this.ev({ k: 'block', x: e.x - dx * e.r, y: e.y - dy * e.r }); continue; }
           const crit = s.crit > 0 && Math.random() < s.crit;
           this.bulletHit({
             x: e.x, y: e.y, vx: dx * 400, vy: dy * 400, r: width / 2, dmg: dmg * (crit ? 3 : 1), crit, c: p.slot, pid: p.id, o: 1, hit: [],
@@ -715,6 +928,13 @@
       if (!b.quiet || b.crit) this.ev({ k: 'hit', x: b.x, y: b.y, c: b.c, cr: b.crit ? 1 : 0 });
     }
 
+    // Щитоносец отражает снаряды, летящие ему в лицо
+    shieldBlock(e, vx, vy) {
+      if (e.ty !== 'shield') return false;
+      const from = Math.atan2(-vy, -vx);
+      return Math.abs(G.angNorm(from - e.fa)) < 1.05;
+    }
+
     splitBullet(b) {
       if (!b.split || b.child) return;
       b.split = 0;
@@ -727,7 +947,7 @@
     }
 
     hurtPlayer(p, dmg, sx, sy) {
-      if (p.inv > 0 || p.rolling || p.downed || this.state !== 'play') return;
+      if (p.inv > 0 || p.rolling || p.downed || p.off || this.state !== 'play') return;
       p.hp -= dmg;
       p.inv = 1.0;
       const a = Math.atan2(p.y - sy, p.x - sx);
@@ -735,7 +955,7 @@
       if (p.hp <= 0) {
         p.hp = 0; p.downed = true; p.revive = 0;
         this.ev({ k: 'down', x: p.x, y: p.y, s: p.slot });
-        if (this.players.every((q) => q.downed)) this.gameOver();
+        if (this.players.every((q) => q.downed || q.off)) this.gameOver();
       }
     }
 
@@ -758,6 +978,8 @@
         if (e.poison <= 0) e.pdmg = 0;
       }
       if (e.slow > 0) { e.slow -= dt; dt *= 0.5; }
+      if (e.haste > 0) { e.haste -= dt; dt *= 1.45; }
+      if (e.champ === 2) dt *= 1.35;
       const tg = this.nearestPlayer(e.x, e.y);
       if (tg) e.a = Math.atan2(tg.y - e.y, tg.x - e.x);
       const solid = d.fly ? this.solidFly : this.solid;
@@ -827,6 +1049,75 @@
               }
             }
           }
+          break;
+        }
+        case 'shield': {
+          // медленно поворачивается щитом к цели — заходите сбоку или со спины
+          if (tg) e.fa += G.clamp(G.angNorm(e.a - e.fa), -1.5 * dt, 1.5 * dt);
+          e.a = e.fa;
+          if (tg && G.dist(e.x, e.y, tg.x, tg.y) > 30) mv(Math.cos(e.fa) * d.spd * dt, Math.sin(e.fa) * d.spd * dt);
+          break;
+        }
+        case 'mole': {
+          if (e.st === 'i' || e.st === 'u') { // под землёй: неуязвим, ползёт к цели
+            e.st = 'u';
+            if (tg) mv(Math.cos(e.a) * d.spd * dt, Math.sin(e.a) * d.spd * dt);
+            if (e.t <= 0 || (tg && G.dist(e.x, e.y, tg.x, tg.y) < 60 && e.t < 1.2)) { e.st = 'e'; e.t = 0.6; this.ev({ k: 'dig', x: e.x, y: e.y }); }
+          } else if (e.st === 'e') { // выныривает (видно бугорок)
+            if (e.t <= 0) {
+              e.st = 'o'; e.t = 1.5;
+              const n = this.floor >= 3 ? 8 : 6;
+              this.ring(e.x, e.y, n, 170 + this.floor * 15, Math.random(), 6, -1);
+              this.ev({ k: 'eshoot', x: e.x, y: e.y });
+            }
+          } else if (e.st === 'o') { if (e.t <= 0) { e.st = 'b'; e.t = 0.4; } }
+          else if (e.st === 'b') { if (e.t <= 0) { e.st = 'u'; e.t = 1.6 + Math.random(); } }
+          break;
+        }
+        case 'splitter': {
+          if (e.st === 'h') {
+            mv(e.vx * dt, e.vy * dt);
+            if (e.t <= 0) { e.st = 'i'; e.t = 0.6 + Math.random() * 0.5; }
+          } else if (e.t <= 0 && tg) {
+            const a = e.a + (Math.random() - 0.5) * 0.6;
+            e.vx = Math.cos(a) * d.spd * 2.4; e.vy = Math.sin(a) * d.spd * 2.4;
+            e.st = 'h'; e.t = 0.5;
+          }
+          break;
+        }
+        case 'priest': {
+          // держится подальше и колдует: лечит и ускоряет союзников
+          if (tg) {
+            const dd = G.dist(e.x, e.y, tg.x, tg.y);
+            const away = dd < 230 ? -1 : dd > 320 ? 1 : 0;
+            if (!e.wd || Math.random() < dt * 0.8) e.wd = Math.random() * Math.PI * 2;
+            let vx = Math.cos(e.wd) * 0.5 + Math.cos(e.a) * away, vy = Math.sin(e.wd) * 0.5 + Math.sin(e.a) * away;
+            const l = Math.hypot(vx, vy) || 1;
+            if (mv((vx / l) * d.spd * dt, (vy / l) * d.spd * dt)) e.wd += Math.PI;
+          }
+          if (e.st === 'w') {
+            if (e.t <= 0) {
+              const pts = [];
+              for (const o of this.enemies) {
+                if (o === e || o.hp <= 0 || o.spawn > 0 || G.dist(o.x, o.y, e.x, e.y) > 240) continue;
+                o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.3); o.haste = 3.5;
+                pts.push([Math.round(o.x), Math.round(o.y)]);
+              }
+              this.ev({ k: 'cast', x: e.x, y: e.y, pts });
+              e.st = 'i'; e.t = 3.2 + Math.random();
+            }
+          } else if (e.t <= 0) { e.st = 'w'; e.t = 0.9; }
+          break;
+        }
+        case 'turret': {
+          if (e.st === 'w') {
+            if (e.t <= 0) {
+              const n = this.floor >= 2 ? 5 : 3;
+              for (let i = 0; i < n; i++) this.ebullet(e.x, e.y - 6, e.a + (i - (n - 1) / 2) * 0.22, 190 + this.floor * 15, 5);
+              this.ev({ k: 'eshoot', x: e.x, y: e.y });
+              e.st = 'i'; e.t = 2.2 + Math.random() * 0.6;
+            }
+          } else if (e.t <= 0 && tg) { e.st = 'w'; e.t = 0.6; }
           break;
         }
         case 'bloom': this.bossBloom(e, dt, tg, mv); break;
@@ -1014,7 +1305,11 @@
             if (pty !== ty) b.vy = -b.vy;
             if (ptx === tx && pty === ty) { b.vx = -b.vx; b.vy = -b.vy; }
             b.x = px; b.y = py;
-          } else { this.ev({ k: 'pop', x: px, y: py, c: b.c }); if (b.o) this.splitBullet(b); continue; }
+          } else {
+          this.ev({ k: 'pop', x: px, y: py, c: b.c });
+          if (b.o) { this.splitBullet(b); if (tile === TILE.WALL && !b.child) this.hitWall(tx, ty); }
+          continue;
+        }
         }
         if (b.life <= 0) { this.ev({ k: 'pop', x: b.x, y: b.y, c: b.c }); if (b.o) this.splitBullet(b); continue; }
         let dead = false;
@@ -1022,8 +1317,9 @@
           for (const e of this.enemies) {
             if (e.spawn > 0 || e.hp <= 0 || b.hit.includes(e.id)) continue;
             if (e.st === 'j' && e.h > 30) continue;
-            if (e.st === 't') continue;
+            if (G.hidden(e)) continue;
             if (G.dist(b.x, b.y, e.x, e.y - (EDEF[e.ty].boss ? 0 : 4)) < e.r + b.r) {
+              if (this.shieldBlock(e, b.vx, b.vy)) { this.ev({ k: 'block', x: b.x, y: b.y }); dead = true; break; }
               this.bulletHit(b, e);
               if (!EDEF[e.ty].boss) {
                 const k = 90 / Math.max(1, e.r / 12);
@@ -1035,7 +1331,7 @@
           }
         } else {
           for (const p of this.players) {
-            if (p.downed) continue;
+            if (p.downed || p.off) continue;
             if (G.dist(b.x, b.y, p.x, p.y - 4) < b.r + G.PLAYER_R - 3) {
               if (p.inv > 0 || p.rolling) continue;
               this.hurtPlayer(p, b.dmg, b.x - b.vx, b.y - b.vy);
@@ -1061,10 +1357,17 @@
         }
       }
       if (d.boss) { this.boss = null; return; }
+      if (e.ty === 'splitter') for (let i = 0; i < 2; i++) {
+        const s = this.spawnEnemy('spore', e.x + (i ? 12 : -12), e.y, 0, 0);
+        s.t = 0.3; s.st = 'i';
+      }
+      if (e.champ === 3) this.ring(e.x, e.y, 8, 190, Math.random(), 5, -1);
       const luck = 1 + 0.4 * this.upLvl('luck');
       const r = Math.random();
+      if (e.champ) { this.dropPickup(Math.random() < 0.5 ? 'coin' : 'bone', e.x, e.y); return; }
       if (r < 0.1 * luck) this.dropPickup('bone', e.x, e.y);
       else if (r < 0.14 * luck) this.dropPickup('half', e.x, e.y);
+      else if (r < 0.26 * luck) this.dropPickup('coin', e.x, e.y);
     }
 
     dropPickup(ty, x, y) {
@@ -1087,19 +1390,22 @@
         }
         rm.trap = true;
         // награда за босса
-        const ids = ITEM_IDS.filter((i) => !(this.usedItems || []).includes(i));
-        const item = G.pick(ids.length ? ids : ITEM_IDS);
-        (this.usedItems = this.usedItems || []).push(item);
-        rm.pedestals.push({ x: cx - 3 * T, y: cy + 10, item, taken: false });
+        rm.pedestals.push({ x: cx - 3 * T, y: cy + 10, item: this.freshItems(1)[0], taken: false });
         this.dropPickup('heart', cx + 3 * T, cy);
         for (const p of this.players) if (p.downed) { p.downed = false; p.hp = 2; p.revive = 0; p.tp++; this.ev({ k: 'revive', x: p.x, y: p.y, s: p.slot }); }
         this.ev({ k: 'trap' });
+      } else if (rm.type === 'challenge') {
+        rm.waves = null;
+        rm.pedestals.push({ x: cx, y: cy + 10, item: this.freshItems(1)[0], taken: false });
+        for (let i = 0; i < 3; i++) this.dropPickup(i === 1 ? 'coin' : 'bone', cx - 80 + i * 80, cy + 70);
+        this.ev({ k: 'won' });
       } else {
         const dx = rm.cage ? cx + 80 : cx;
         const r = Math.random();
-        if (r < 0.3) this.dropPickup('half', dx, cy);
-        else if (r < 0.42) this.dropPickup('heart', dx, cy);
-        else if (r < 0.8) this.dropPickup('bone', dx, cy);
+        if (r < 0.25) this.dropPickup('half', dx, cy);
+        else if (r < 0.35) this.dropPickup('heart', dx, cy);
+        else if (r < 0.62) this.dropPickup('bone', dx, cy);
+        else if (r < 0.88) this.dropPickup('coin', dx, cy);
         if (this.upLvl('luck') >= 2 && Math.random() < 0.5) this.dropPickup('bone', dx, cy + 40);
       }
       if (rm.cage) this.ev({ k: 'cageopen' });
@@ -1110,9 +1416,10 @@
       for (const k of this.pickups) {
         let taken = false;
         for (const p of this.players) {
-          if (p.downed) continue;
+          if (p.downed || p.off) continue;
           if (G.dist(p.x, p.y, k.x, k.y) > 26) continue;
           if (k.ty === 'bone') { p.bones++; taken = true; this.ev({ k: 'bone', x: k.x, y: k.y }); }
+          else if (k.ty === 'coin') { p.coins = (p.coins || 0) + 1; taken = true; this.ev({ k: 'coin', x: k.x, y: k.y }); }
           else if (p.hp < p.maxHp) {
             p.hp = Math.min(p.maxHp, p.hp + (k.ty === 'heart' ? 2 : 1));
             taken = true; this.ev({ k: 'heal', x: k.x, y: k.y });
@@ -1126,8 +1433,23 @@
       for (const pd of this.room.pedestals) {
         if (pd.taken) continue;
         for (const p of this.players) {
-          if (p.downed) continue;
+          if (p.downed || p.off) continue;
           if (G.dist(p.x, p.y, pd.x, pd.y - 10) < 30) {
+            if (pd.price) { // покупка
+              const canPay = pd.cur === 'hp' ? p.maxHp > pd.price : (p.coins || 0) >= pd.price;
+              const useless = pd.kind === 'heart' && p.hp >= p.maxHp;
+              if (!canPay || useless) {
+                if (!p.denyT || this.time > p.denyT) {
+                  p.denyT = this.time + 1.5;
+                  this.ev({ k: 'deny', s: p.slot, why: useless ? 'full' : pd.cur === 'hp' ? 'hp' : 'coins', need: pd.price - (p.coins || 0) });
+                }
+                continue;
+              }
+              if (pd.cur === 'hp') { p.maxHp -= pd.price; p.hp = Math.min(p.hp, p.maxHp); }
+              else p.coins -= pd.price;
+              this.ev({ k: 'buy', x: pd.x, y: pd.y, s: p.slot });
+              if (pd.kind === 'heart') { pd.taken = true; p.hp = Math.min(p.maxHp, p.hp + 2); this.ev({ k: 'heal', x: p.x, y: p.y }); this.rev++; break; }
+            }
             pd.taken = true;
             p.items.push(pd.item);
             G.ITEMS[pd.item].apply(p.stats, p);
@@ -1175,7 +1497,7 @@
       if (!this.isOpen()) return;
       const rm = this.room;
       for (const p of this.players) {
-        if (p.downed) continue;
+        if (p.downed || p.off) continue;
         for (const [d, D] of Object.entries(G.DOORS)) {
           if (!rm.doors[d]) continue;
           const cx = D.tx * T + T / 2, cy = D.ty * T + T / 2;
@@ -1200,18 +1522,20 @@
         p: this.players.map((p) => ({
           id: p.id, x: R(p.x), y: R(p.y), a: R(p.a * 100) / 100, hp: p.hp, mh: p.maxHp, dn: p.downed ? 1 : 0,
           rv: R(p.revive * 100) / 100, iv: p.inv > 0 ? 1 : 0, rl: p.rolling ? 1 : 0, sl: p.slot, tp: p.tp,
-          nm: p.name, bn: p.bones, fm: p.stats.fam, sp: R(p.stats.speed), it: p.items,
+          nm: p.name, of: p.off ? 1 : 0, cl: p.cl || 0, bn: p.bones, cn: p.coins || 0, fm: p.stats.fam, sp: R(p.stats.speed), it: p.items,
           ch: p.charge ? Math.round(p.charge * 100) / 100 : 0, bm: p.beam ? [p.beam, p.beamB] : 0, mo: p.stats.moths,
           vk: p.stats.vamp ? (p.kills || 0) % 15 : -1,
           ss: [Math.round(p.stats.dmg * 10) / 10, Math.round((1 / p.stats.delay) * 10) / 10, Math.round((p.stats.speed / 205) * 100) / 100,
             Math.round(((p.stats.range * p.stats.shotSpeed) / T) * 10) / 10, Math.round((p.stats.shotSpeed / 440) * 100) / 100, p.stats.multi],
         })),
-        e: this.enemies.map((e) => [e.id, e.ty, R(e.x), R(e.y), R(e.a * 100) / 100, e.st, e.flash > 0 ? 1 : 0, R(e.h || 0), e.spawn > 0 ? 1 : 0, e.r, (e.slow > 0 ? 1 : 0) | (e.poison > 0 ? 2 : 0)]),
+        e: this.enemies.map((e) => [e.id, e.ty, R(e.x), R(e.y), R(e.a * 100) / 100, e.st, e.flash > 0 ? 1 : 0, R(e.h || 0), e.spawn > 0 ? 1 : 0, e.r,
+          (e.slow > 0 ? 1 : 0) | (e.poison > 0 ? 2 : 0) | (e.haste > 0 ? 4 : 0), e.champ || 0]),
         b: this.bullets.map((b) => [b.id, R(b.x), R(b.y), b.wiggle && !b.ret ? 0 : R(b.vx), b.wiggle && !b.ret ? 0 : R(b.vy), R(b.r * 10) / 10, b.c, b.o ? this.bulletFx(b) : 0]),
         k: this.pickups.map((k) => [k.id, k.ty, R(k.x), R(k.y)]),
         sc: this.scene, bank: this.save.bones, nf: this.save.followers.length,
         pt: this.scene === 'hub' ? Math.round((this.portalT / 2.5) * 100) / 100 : 0, pin: this.portalIn || 0,
-        fo: this.followers.map((f) => [f.id, R(f.x), R(f.y), f.kind, f.col, f.name, f.mv]),
+        fo: this.followers.map((f) => [f.id, R(f.x), R(f.y), f.kind, f.col, f.name, f.mv, (this.save.followers[f.si] || {}).job || 0]),
+        bst: this.save.best,
         rw: this.state !== 'play' ? this.runReward : null,
         bs: this.boss ? { n: EDEF[this.boss.ty].name, hp: Math.max(0, this.boss.hp / this.boss.maxHp) } : null,
         ev: this.events,
@@ -1224,7 +1548,8 @@
       const rm = this.room;
       return {
         t: 'lv', rev: this.rev, floor: this.floor, seed: this.seed,
-        room: { key: rm.key, type: rm.type, grid: rm.grid, doors: rm.doors, open: this.isOpen(), cleared: rm.cleared, trap: rm.trap, pedestals: rm.pedestals.map((p) => ({ x: p.x, y: p.y, item: p.item, taken: p.taken })) },
+        room: { key: rm.key, type: rm.type, grid: rm.grid, doors: rm.doors, open: this.isOpen(), cleared: rm.cleared, trap: rm.trap, sd: Object.keys(rm.secret || {}),
+          pedestals: rm.pedestals.map((p) => ({ x: p.x, y: p.y, item: p.item, taken: p.taken, price: p.price || 0, cur: p.cur, kind: p.kind })) },
         map: [...this.rooms.values()].map((m) => ({ x: m.x, y: m.y, ty: m.type, v: m.visited ? 1 : 0, s: m.seen ? 1 : 0, c: m.cleared ? 1 : 0 })),
         cur: [rm.x, rm.y],
         up: this.save.up,

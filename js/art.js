@@ -164,6 +164,38 @@
       }
     });
 
+    // --- трещины тайных проходов ---
+    for (const d of lv.room.sd || []) {
+      const D = G.DOORS[d], x = D.tx * T + T / 2, y = D.ty * T + T / 2;
+      c.save(); c.translate(x, y);
+      c.strokeStyle = 'rgba(15,8,12,0.85)'; c.lineWidth = 2.5;
+      const rr2 = G.rng(D.tx * 31 + D.ty);
+      for (let i = 0; i < 4; i++) {
+        let px = 0, py = 0; c.beginPath(); c.moveTo(px, py);
+        const a = i * 1.6 + rr2();
+        for (let k = 0; k < 3; k++) { px += Math.cos(a + (rr2() - 0.5)) * 8; py += Math.sin(a + (rr2() - 0.5)) * 8; c.lineTo(px, py); }
+        c.stroke();
+      }
+      c.fillStyle = 'rgba(15,8,12,0.7)'; circ(c, 0, 0, 3); c.fill();
+      c.restore();
+    }
+    // --- особые полы ---
+    if (lv.room.type === 'deal') {
+      c.save(); c.translate(W / 2, H / 2 + 20); c.strokeStyle = 'rgba(200,20,50,0.35)'; c.lineWidth = 3;
+      circ(c, 0, 0, 170); c.stroke();
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; c.save(); c.rotate(a); c.fillStyle = 'rgba(200,20,50,0.35)'; c.fillRect(-3, -182, 6, 10); c.restore(); }
+      c.restore();
+    }
+    if (lv.room.type === 'shop') {
+      c.fillStyle = 'rgba(120,40,60,0.35)'; rr(c, 4 * T, 4 * T + 10, 11 * T, 3 * T, 18); c.fill();
+      c.strokeStyle = 'rgba(240,190,90,0.35)'; c.lineWidth = 3; rr(c, 4 * T + 8, 4 * T + 18, 11 * T - 16, 3 * T - 16, 14); c.stroke();
+    }
+    if (lv.room.type === 'secret') {
+      const g = c.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, 300);
+      g.addColorStop(0, 'rgba(140,200,255,0.18)'); g.addColorStop(1, 'rgba(140,200,255,0)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+    }
+
     // --- камни ---
     for (let y = 1; y < G.RH - 1; y++) for (let x = 1; x < G.RW - 1; x++) {
       if (at(x, y) === G.TILE.ROCK) Art.rock(c, x * T + T / 2, y * T + T / 2, th, r);
@@ -219,8 +251,9 @@
     else if (dir === 's') { c.translate(W / 2, H - T); c.rotate(Math.PI); }
     else if (dir === 'w') { c.translate(T, H / 2); c.rotate(-Math.PI / 2); }
     else { c.translate(W - T, H / 2); c.rotate(Math.PI / 2); }
-    const frame = kind === 'boss' ? '#6b1f2a' : kind === 'treasure' ? '#c08d2c' : '#5d4d66';
-    const frameL = kind === 'boss' ? '#9a3040' : kind === 'treasure' ? '#f0c25a' : '#7a6884';
+    const FR = { boss: ['#6b1f2a', '#9a3040'], treasure: ['#c08d2c', '#f0c25a'], shop: ['#8a6a2a', '#c8a050'], deal: ['#3a0f1a', '#7a1a2a'],
+      challenge: ['#5a5a66', '#8a8a96'], secret: ['#4a4040', '#6a5e5a'] }[kind] || ['#5d4d66', '#7a6884'];
+    const frame = FR[0], frameL = FR[1];
     // рамка-арка
     c.beginPath(); c.moveTo(-36, 6); c.lineTo(-36, -30); c.quadraticCurveTo(-36, -54, 0, -54); c.quadraticCurveTo(36, -54, 36, -30); c.lineTo(36, 6); c.closePath();
     fillOut(c, frame, 3);
@@ -253,6 +286,17 @@
         c.beginPath(); c.moveTo(s * 30, -40); c.quadraticCurveTo(s * 52, -50, s * 50, -74); c.quadraticCurveTo(s * 42, -56, s * 22, -50); c.closePath();
         fillOut(c, '#e8dcc0', 2.5);
       });
+    }
+    if (kind === 'shop') { Art.coin(c, 0, -50, 1.1, t); }
+    if (kind === 'deal') {
+      glow(c, 0, -48, 22, '#ff2040', 0.45 + Math.sin(t * 3) * 0.15);
+      Art.heart(c, 0, -48, 18, 2);
+      c.strokeStyle = OUT; c.lineWidth = 2; c.beginPath(); c.moveTo(-1, -56); c.lineTo(2, -49); c.lineTo(-2, -45); c.stroke();
+    }
+    if (kind === 'challenge') {
+      c.save(); c.translate(0, -52);
+      for (const s of [-1, 1]) { c.save(); c.rotate(s * 0.7); Art.boneShape(c, 0, 0, 0.7); c.restore(); }
+      c.restore(); Art.skull(c, 0, -52, 0.45);
     }
     if (kind === 'treasure') {
       c.save(); c.translate(0, -50); c.rotate(Math.PI / 4); c.fillStyle = '#5ad0ff'; c.fillRect(-6, -6, 12, 12); c.lineWidth = 2; c.strokeStyle = OUT; c.strokeRect(-6, -6, 12, 12); c.restore();
@@ -307,6 +351,8 @@
     c.scale(face, 1);
     const sq = p.mv ? 1 + Math.sin(tt * 26) * 0.04 : 1 + Math.sin(tt * 2.5) * 0.02;
     c.scale(1 / sq, sq);
+    if (p.cl === 2) c.scale(1.14, 1.04);
+    else if (p.cl === 1) c.scale(0.94, 0.96);
     c.lineJoin = 'round';
     // ножки
     const st = p.mv ? Math.sin(tt * 13) : 0;
@@ -327,6 +373,7 @@
       fillOut(c, '#4b3652', 2.5);
       c.fillStyle = col.light; c.beginPath(); circ(c, hx + 4 * s, -35.5, 1.8); c.fill();
     });
+    if (p.cl && Art.classBack) Art.classBack(c, p, col, t);
     // голова
     ell(c, 0, -13, 15.5, 14); fillOut(c, '#f4e9d6', 3);
     c.fillStyle = 'rgba(160,120,120,0.18)'; ell(c, 3, -7, 11, 6); c.fill();
@@ -342,6 +389,7 @@
     });
     // румянец
     c.fillStyle = 'rgba(255,120,140,0.55)'; ell(c, -10, -7, 3, 1.8); c.fill(); ell(c, 12, -7, 3, 1.8); c.fill();
+    if (p.cl && Art.classFront) Art.classFront(c, p, col, t);
     c.restore();
     if (!aimUp && !p.rl) {
       c.save(); if (p.iv && Math.floor(t * 16) % 2 === 0) c.globalAlpha = 0.4;

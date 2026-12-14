@@ -44,13 +44,21 @@
       const li = document.createElement('li');
       const col = G.PCOL[s];
       li.innerHTML = `<span class="dot" style="background:${col.main}"></span>` +
-        (p ? `<b style="color:${col.light}">${escapeHtml(p.name)}</b>${p.id === App.myId ? ' <i>(вы)</i>' : ''}${p.id === HOST_ID ? ' <i>— хост</i>' : ''}` : '<span class="empty">свободно</span>');
+        (p ? `<b style="color:${col.light}">${escapeHtml(p.name)}</b>${p.id === App.myId ? ' <i>(вы)</i>' : ''}${p.id === HOST_ID ? ' <i>— хост</i>' : ''}${p.off ? ' <i>— нет связи</i>' : ''}` : '<span class="empty">свободно</span>');
       ul.appendChild(li);
     }
     $('btnStart').classList.toggle('hidden', App.role === 'client');
     $('lobbyWait').classList.toggle('hidden', App.role !== 'client');
   }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+
+  // Метка вкладки: по ней хост узнаёт вернувшегося игрока
+  function getToken() {
+    let t = sessionStorage.getItem('rogatiki.tok');
+    if (!t) { t = Math.random().toString(36).slice(2, 12); sessionStorage.setItem('rogatiki.tok', t); }
+    return t;
+  }
+  const GHOST_MS = 90000;
 
   function getName() {
     let n = $('nameInput').value.trim().slice(0, 14);
@@ -75,13 +83,22 @@
       onReady() { setStatus(''); App.mode = 'lobby'; renderLobby(); show('lobby'); },
       onError(msg) { setStatus(msg); G.Net.shutdown(); },
       onConn(conn) {
-        conn.onmsg((m) => hostOnMsg(conn, m));
+        conn.seen = Date.now();
+        conn.onmsg((m) => { conn.seen = Date.now(); hostOnMsg(conn, m); });
         conn.onclose(() => {
+          if (conn.replaced) return; // игрок уже вернулся по новому соединению
           App.conns.delete(conn.id);
           const p = App.lobby.find((q) => q.id === conn.id);
-          App.lobby = App.lobby.filter((q) => q.id !== conn.id);
-          if (p) toast(`${p.name} отключился`);
-          if (App.world) App.world.removePlayer(conn.id);
+          if (p && App.mode === 'game' && App.world && !conn.leaving) {
+            // держим место — вдруг вернётся
+            p.off = 1; p.offT = Date.now();
+            App.world.setOffline(conn.id, true);
+            toast(`${p.name} потерял связь — ждём его ${GHOST_MS / 1000} с`);
+          } else {
+            App.lobby = App.lobby.filter((q) => q.id !== conn.id);
+            if (p) toast(`${p.name} отключился`);
+            if (App.world) App.world.removePlayer(conn.id);
+          }
           broadcastLobby();
           if (App.mode === 'lobby') renderLobby();
         });
@@ -92,11 +109,30 @@
   function hostOnMsg(conn, m) {
     if (!m || !m.t) return;
     if (m.t === 'hello') {
+      // вернувшийся игрок
+      const back = m.tok && App.lobby.find((q) => q.tok === m.tok && q.id !== HOST_ID);
+      if (back) {
+        const old = App.conns.get(back.id);
+        if (old && old !== conn) { old.replaced = true; App.conns.delete(back.id); old.close(); }
+        const oldId = back.id;
+        back.id = conn.id; back.off = 0; back.offT = 0;
+        App.conns.set(conn.id, conn);
+        conn.send({ t: 'welcome', id: conn.id, slot: back.slot });
+        if (App.mode === 'game' && App.world) {
+          if (!App.world.rebindPlayer(oldId, conn.id)) App.world.addPlayer(conn.id, back.name, back.slot);
+          conn.send({ t: 'start' });
+          conn.send(App.world.level());
+        }
+        broadcastLobby();
+        toast(`${back.name} вернулся`);
+        if (App.mode === 'lobby') renderLobby();
+        return;
+      }
       const slot = freeSlot();
       if (slot < 0) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 200); return; }
       const name = String(m.name || 'Гость').slice(0, 14);
       App.conns.set(conn.id, conn);
-      App.lobby.push({ id: conn.id, name, slot });
+      App.lobby.push({ id: conn.id, name, slot, tok: m.tok });
       conn.send({ t: 'welcome', id: conn.id, slot });
       broadcastLobby();
       toast(`${name} присоединился`);
@@ -106,13 +142,34 @@
         conn.send({ t: 'start' });
         conn.send(App.world.level());
       }
+    } else if (m.t === 'leave') {
+      conn.leaving = true;
     } else if (m.t === 'in') {
       if (App.world) App.world.setInput(conn.id, m);
     }
   }
 
   function broadcast(o) { for (const c of App.conns.values()) c.send(o); }
-  function broadcastLobby() { broadcast({ t: 'lobby', players: App.lobby }); }
+  function broadcastLobby() { broadcast({ t: 'lobby', players: App.lobby.map((p) => ({ id: p.id, name: p.name, slot: p.slot, off: p.off || 0 })) }); }
+
+  // Пульс связи: раз в 2 с. Молчание дольше 10 с — соединение считается оборванным
+  setInterval(() => {
+    const now = Date.now();
+    if (App.role === 'host') {
+      broadcast({ t: 'png' });
+      for (const c of [...App.conns.values()]) if (now - (c.seen || now) > 10000) c.close();
+      const gone = App.lobby.filter((p) => p.off && now - p.offT > GHOST_MS);
+      for (const p of gone) {
+        App.lobby = App.lobby.filter((q) => q !== p);
+        if (App.world) App.world.removePlayer(p.id);
+        toast(`${p.name} не вернулся`);
+      }
+      if (gone.length) { broadcastLobby(); if (App.mode === 'lobby') renderLobby(); }
+    } else if (App.role === 'client' && App.conn && !App.reconnecting) {
+      App.conn.send({ t: 'png' });
+      if (now - (App.hostSeen || now) > 10000) App.conn.close();
+    }
+  }, 2000);
 
   function startGame() {
     const w = App.world = new G.World(Math.floor(Math.random() * 1e9), G.Save.load());
@@ -163,26 +220,53 @@
     App.name = getName();
     App.role = 'client';
     App.code = code;
+    App.reconnecting = false;
     setStatus('Подключаемся…');
-    G.Net.join(code, App.transport, {
+    connectToHost((msg) => setStatus(msg));
+  }
+
+  function connectToHost(onFail) {
+    const attempt = (App.attempt = (App.attempt || 0) + 1);
+    G.Net.join(App.code, App.transport, {
       onOpen(conn) {
+        if (attempt !== App.attempt) { conn.close(); return; }
         App.conn = conn;
-        conn.onmsg(clientOnMsg);
+        App.hostSeen = Date.now();
+        conn.onmsg((m) => { App.hostSeen = Date.now(); clientOnMsg(m); });
         conn.onclose(() => {
-          if (App.role !== 'client') return;
-          toast('Соединение с хостом потеряно');
-          backToMenu();
+          if (App.role !== 'client' || App.conn !== conn) return;
+          App.conn = null;
+          if (App.mode === 'game' || App.mode === 'lobby') startReconnect();
+          else { toast('Соединение с хостом потеряно'); backToMenu(); }
         });
-        conn.send({ t: 'hello', name: App.name });
+        conn.send({ t: 'hello', name: App.name, tok: getToken() });
       },
-      onError(msg) { setStatus(msg); },
+      onError(msg) { if (attempt === App.attempt) onFail(msg); },
     });
+  }
+
+  // Клиент потерял хоста: пробуем вернуться в ту же игру ещё минуту
+  function startReconnect() {
+    if (App.reconnecting) return;
+    App.reconnecting = true;
+    App.reconStart = Date.now();
+    toast('Связь с хостом потеряна — переподключаемся…');
+    const tryOnce = () => {
+      if (!App.reconnecting || App.role !== 'client') return;
+      if (Date.now() - App.reconStart > 60000) { App.reconnecting = false; toast('Не удалось вернуться в игру'); backToMenu(); return; }
+      connectToHost(() => setTimeout(tryOnce, 3000));
+    };
+    tryOnce();
   }
 
   function clientOnMsg(m) {
     if (!m || !m.t) return;
     switch (m.t) {
-      case 'welcome': App.myId = m.id; setStatus(''); App.mode = 'lobby'; renderLobby(); show('lobby'); break;
+      case 'welcome':
+        App.myId = m.id; setStatus('');
+        if (App.reconnecting) { App.reconnecting = false; toast('Снова в игре!'); }
+        App.mode = 'lobby'; renderLobby(); show('lobby');
+        break;
       case 'full': setStatus('Комната заполнена (максимум 4 игрока).'); break;
       case 'lobby': App.lobby = m.players; if (App.mode === 'lobby') renderLobby(); break;
       case 'start': beginPlay(); break;
@@ -229,6 +313,8 @@
   }
 
   function backToMenu() {
+    App.reconnecting = false; App.attempt = (App.attempt || 0) + 1;
+    if (App.role === 'client' && App.conn) { const c = App.conn; App.conn = null; c.send({ t: 'leave' }); c.close(); }
     G.Net.shutdown();
     App.role = null; App.mode = 'menu'; App.world = null; App.conn = null; App.conns.clear();
     App.lv = null; App.snap = null;
@@ -273,6 +359,11 @@
         snapAge: (performance.now() - App.snapT) / 1000, snapT: App.renderSnapT || App.t,
         showNames: App.lobby.length > 1 && G.Settings.data.showNames, isHost: App.role !== 'client',
       }, dt);
+      if (App.reconnecting) {
+        const c = G.Render.c; c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(0, G.VH / 2 - 40, G.VW, 80);
+        c.font = 'bold 22px "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.fillStyle = '#ffd36b';
+        c.fillText('Связь потеряна — переподключаемся… ' + Math.max(0, Math.ceil(60 - (Date.now() - App.reconStart) / 1000)) + ' с', G.VW / 2, G.VH / 2 + 8);
+      }
       if (App.paused && App.role === 'solo') {
         const c = G.Render.c; c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(0, 0, G.VW, G.VH);
       }
