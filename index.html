@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Рогатики — кооп в подземелье</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #07040a; color: #efe0c0; font-family: "Trebuchet MS", "Segoe UI", sans-serif; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #game { width: min(100vw, calc(100vh * 1.5)); height: min(100vh, calc(100vw / 1.5)); image-rendering: auto; display: block; cursor: crosshair; }
+  #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,4,12,0.35); }
+  .hidden { display: none !important; }
+  .screen { background: rgba(20,12,28,0.92); border: 3px solid #1b1024; box-shadow: 0 0 0 2px #4a3552, 0 20px 60px rgba(0,0,0,0.6);
+    border-radius: 18px; padding: 26px 30px; width: min(460px, 92vw); text-align: center; }
+  h1 { margin: 0; font-size: 54px; letter-spacing: 3px; color: #ffd36b; text-shadow: 0 4px 0 #1b1024, 0 0 30px rgba(255,140,60,0.4); }
+  .sub { margin: 2px 0 18px; color: #b9a6c4; font-size: 15px; }
+  input { width: 100%; padding: 11px 14px; border-radius: 10px; border: 2px solid #4a3552; background: #120b18; color: #efe0c0; font-size: 17px; outline: none; font-family: inherit; }
+  input:focus { border-color: #ffd36b; }
+  button { font-family: inherit; cursor: pointer; border: 3px solid #1b1024; border-radius: 12px; padding: 11px 16px; font-size: 17px; font-weight: bold;
+    background: #5d4d66; color: #fff3dc; box-shadow: 0 4px 0 #1b1024; transition: transform .06s, filter .1s; }
+  button:hover { filter: brightness(1.15); }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #1b1024; }
+  .primary { background: #c0392b; }
+  .gold { background: #b8862b; }
+  .row { display: flex; gap: 10px; margin-top: 12px; }
+  .row > * { flex: 1; }
+  .col { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  label { display: block; text-align: left; font-size: 13px; color: #b9a6c4; margin: 12px 0 5px; }
+  .seg { display: flex; border-radius: 10px; overflow: hidden; border: 2px solid #4a3552; }
+  .seg button { flex: 1; border: none; border-radius: 0; box-shadow: none; background: #1a1122; font-size: 14px; padding: 8px; color: #b9a6c4; }
+  .seg button.on { background: #4a3552; color: #ffd36b; }
+  .hint { font-size: 12px; color: #8c7a98; margin-top: 6px; min-height: 16px; }
+  #menuStatus { color: #ff8a8a; min-height: 20px; margin-top: 12px; font-size: 14px; }
+  .help { font-size: 12.5px; color: #9a88a6; margin-top: 16px; line-height: 1.6; text-align: left; background: rgba(0,0,0,0.25); padding: 10px 12px; border-radius: 10px; }
+  .help b { color: #efe0c0; }
+  #lobbyCode { font-size: 46px; letter-spacing: 8px; color: #ffd36b; font-weight: bold; margin: 4px 0; font-family: Consolas, monospace; }
+  #lobbyList { list-style: none; padding: 0; margin: 16px 0; text-align: left; }
+  #lobbyList li { padding: 9px 12px; background: rgba(0,0,0,0.3); border-radius: 10px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+  #lobbyList .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #1b1024; display: inline-block; }
+  #lobbyList .empty { color: #6a5a76; font-style: italic; }
+  #lobbyList i { color: #8c7a98; font-size: 13px; }
+  #lobbyWait { color: #b9a6c4; margin: 8px 0; }
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(30px); background: rgba(20,12,28,0.95); border: 2px solid #4a3552;
+    padding: 10px 18px; border-radius: 12px; opacity: 0; transition: all .25s; pointer-events: none; font-size: 15px; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game" width="960" height="640"></canvas></div>
+
+<div id="overlay">
+  <!-- Главное меню -->
+  <div class="screen" id="menu">
+    <h1>РОГАТИКИ</h1>
+    <div class="sub">кооперативный рогалик в мрачном подземелье</div>
+    <label for="nameInput">Ваше имя</label>
+    <input id="nameInput" maxlength="14" placeholder="Рогатик">
+    <div class="col">
+      <button class="gold" id="btnSolo">Играть одному</button>
+      <button class="primary" id="btnHost">Создать комнату для друзей</button>
+    </div>
+    <label for="codeInput">Код комнаты друга</label>
+    <div class="row" style="margin-top:0">
+      <input id="codeInput" maxlength="6" placeholder="ABCDE" style="text-transform:uppercase; letter-spacing:4px; flex:2">
+      <button id="btnJoin">Войти</button>
+    </div>
+    <label>Сеть</label>
+    <div class="seg"><button id="tOnline">Интернет</button><button id="tLocal">Тест на этом ПК</button></div>
+    <div class="hint" id="transportHint"></div>
+    <div id="menuStatus"></div>
+    <div class="help">
+      <b>WASD</b> — ходить · <b>мышь</b> или <b>стрелки</b> — стрелять · <b>Пробел / ПКМ / Shift</b> — перекат (неуязвимость) · <b>E</b> — построить / улучшить<br>
+      <b>Геймпад</b>: левый стик — ходить, правый — стрелять, A / LB — перекат<br>
+      <b>Esc</b> — меню · <b>M</b> — звук · Павшего товарища поднимают, встав рядом.
+    </div>
+  </div>
+
+  <!-- Лобби -->
+  <div class="screen hidden" id="lobby">
+    <div class="sub" style="margin:0">Код комнаты — продиктуйте друзьям:</div>
+    <div id="lobbyCode">—</div>
+    <button id="btnCopy" style="font-size:13px;padding:5px 12px">Скопировать код</button>
+    <div class="hint" id="lobbyMode"></div>
+    <ul id="lobbyList"></ul>
+    <div id="lobbyWait" class="hidden">Ждём, пока хост начнёт игру…</div>
+    <div class="row">
+      <button id="btnLeave">Выйти</button>
+      <button class="primary" id="btnStart">Начать забег</button>
+    </div>
+  </div>
+
+  <!-- Пауза -->
+  <div class="screen hidden" id="pause">
+    <h1 style="font-size:36px">Пауза</h1>
+    <div class="sub" id="pauseNote"></div>
+    <div class="col">
+      <button class="gold" id="btnResume">Продолжить</button>
+      <button id="btnToLobby">Вернуться в лобби</button>
+      <button id="btnQuit">Выйти в главное меню</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<!-- PeerJS: WebRTC-соединения между игроками (только для онлайн-режима) -->
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/input.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/net.js"></script>
+<script src="js/art.js"></script>
+<script src="js/art_hub.js"></script>
+<script src="js/world.js"></script>
+<script src="js/render.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
