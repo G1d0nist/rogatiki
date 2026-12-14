@@ -17,6 +17,13 @@
       A.noiseBuf = A.ctx.createBuffer(1, len, A.ctx.sampleRate);
       const d = A.noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      if (G.Settings) G.Settings.apply();
+    },
+    setVolumes(sfx, mus) {
+      A.vSfx = sfx; A.vMus = mus;
+      if (!A.ctx) return;
+      A.sfxGain.gain.value = 0.8 * sfx;
+      A.musGain.gain.value = 0.32 * mus;
     },
     resume() { A.init(); if (A.ctx && A.ctx.state === 'suspended') A.ctx.resume(); },
     toggleMute() { A.muted = !A.muted; if (A.master) A.master.gain.value = A.muted ? 0 : 0.55; return A.muted; },

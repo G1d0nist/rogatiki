@@ -6,7 +6,7 @@
 
   const R = G.Render = {
     cv: null, c: null, bg: null, bgKey: '', decal: null, dc: null, light: null, lc: null,
-    parts: [], shake: 0, fade: 0, banners: [], vis: new Map(),
+    parts: [], zaps: [], shake: 0, fade: 0, banners: [], vis: new Map(),
 
     init(canvas) {
       R.cv = canvas; R.c = canvas.getContext('2d');
@@ -41,7 +41,17 @@
         case 'shoot': A.play('shoot', 1 + ev.s * 0.06); break;
         case 'eshoot': A.play('eshoot'); break;
         case 'pop': R.burst(ev.x, ev.y, 4, colOf(ev.c), 70, 0.25, 2.5); A.play('pop'); break;
-        case 'hit': R.burst(ev.x, ev.y, 6, colOf(ev.c), 140, 0.3, 3); A.play('hit'); break;
+        case 'hit':
+          if (ev.cr) { R.burst(ev.x, ev.y, 14, '#ffd36b', 200, 0.45, 3.5); R.ring(ev.x, ev.y, '#ffd36b', 30); A.play('hit', 0.7); }
+          else { R.burst(ev.x, ev.y, 6, colOf(ev.c), 140, 0.3, 3); A.play('hit'); }
+          break;
+        case 'boom':
+          R.ring(ev.x, ev.y, '#ffb040', ev.r); R.burst(ev.x, ev.y, 22, '#ff9040', 220, 0.45, 4, 60); R.burst(ev.x, ev.y, 10, '#5a4a50', 90, 0.7, 5);
+          G.Art.splat(R.dc, ev.x, ev.y + 6, '#1a1014', ev.r * 0.45);
+          R.shake = Math.max(R.shake, 4); A.play('thud', 1.4);
+          break;
+        case 'zap': R.zaps.push({ pts: ev.pts, life: 0.2 }); A.play('charge'); break;
+        case 'ptick': R.burst(ev.x, ev.y - 6, 3, '#7ad04a', 50, 0.4, 2.5, -40); break;
         case 'die': {
           const big = ev.boss;
           const col = { slime: G.theme(R.floor).slime, spore: '#9bd04a', fly: '#c43a3a', spitter: '#6f8f3c', charger: '#7a2e3a', bloom: '#b9548f', shepherd: '#4a2a6a' }[ev.ty] || '#a04050';
@@ -65,7 +75,8 @@
           const it = G.ITEMS[ev.item];
           R.ring(ev.x, ev.y - 30, '#ffd36b', 90); R.burst(ev.x, ev.y - 30, 30, '#ffd36b', 200, 0.8, 3);
           A.play('item');
-          R.banner(it.name, it.desc, G.PCOL[ev.s].light, 3);
+          if (ev.s === R.mySlot) R.lastPick = { item: ev.item, t: R.time || 0 };
+          if (!(G.Settings.data.showItemInfo && ev.s === R.mySlot)) R.banner(it.name, it.desc, G.PCOL[ev.s].light, 3);
           break;
         }
         case 'clear': A.play('clear'); if (R.bossMusic) { R.bossMusic = false; A.startMusic(((R.floor - 1) % 3) + 1); } break;
@@ -114,7 +125,8 @@
       if (!lv || !snap) return;
       R.ensureBg(lv);
 
-      R.shake = Math.max(0, R.shake - dt * 30);
+      R.time = t;
+      R.shake = G.Settings.data.shake ? Math.max(0, R.shake - dt * 30) : 0;
       const sx = (Math.random() - 0.5) * R.shake, sy = (Math.random() - 0.5) * R.shake;
       c.save();
       c.translate(G.OX + sx, G.OY + sy);
@@ -150,7 +162,7 @@
       const ents = [];
       for (const e of snap.e) {
         const v = smooth('e' + e[0], e[2], e[3]);
-        ents.push({ kind: 'e', y: v.y, o: { id: e[0], ty: e[1], x: v.x, y: v.y, a: e[4], st: e[5], f: e[6], h: e[7], sp: e[8], r: e[9] } });
+        ents.push({ kind: 'e', y: v.y, o: { id: e[0], ty: e[1], x: v.x, y: v.y, a: e[4], st: e[5], f: e[6], h: e[7], sp: e[8], r: e[9], fx: e[10] || 0 } });
       }
       for (const p of snap.p) {
         let x = p.x, y = p.y, mv, a = p.a, rl = p.rl;
@@ -184,7 +196,7 @@
             G.Art.shadow(c, e.x, e.y + 8, e.r * 1.3, e.r * 0.5, 0.6);
             c.restore();
             c.save(); c.globalAlpha = 0.35; G.Art.enemy(c, e, t, R.floor); c.restore();
-          } else G.Art.enemy(c, e, t, R.floor);
+          } else { G.Art.enemy(c, e, t, R.floor); if (e.fx) G.Art.status(c, e, t); }
         } else {
           const p = en.o;
           G.Art.player(c, p, t, view.showNames && p.id !== view.meId);
@@ -197,7 +209,13 @@
 
       // снаряды (с экстраполяцией)
       const age = Math.min(0.12, view.snapAge);
-      for (const b of snap.b) G.Art.bullet(c, { x: b[1] + b[3] * age, y: b[2] + b[4] * age, r: b[5], c: b[6] });
+      for (const b of snap.b) {
+        const v = b[3] || b[4] ? null : smooth('b' + b[0], b[1], b[2]); // волнистые снаряды сглаживаем
+        G.Art.bullet(c, { x: v ? v.x : b[1] + b[3] * age, y: v ? v.y : b[2] + b[4] * age, vx: b[3], vy: b[4], r: b[5], c: b[6], fx: b[7] || 0 }, t);
+      }
+      // молнии
+      R.zaps = R.zaps.filter((z) => (z.life -= dt) > 0);
+      for (const z of R.zaps) G.Art.zap(c, z.pts, z.life / 0.2);
 
       // частицы
       R.parts = R.parts.filter((p) => (p.life -= dt) > 0);
@@ -296,14 +314,14 @@
         c.font = 'bold 12px "Trebuchet MS", sans-serif'; c.fillStyle = '#efe0c0';
         c.fillText('× ' + p.bn + (snap.sc === 'hub' ? '' : ''), x + 24, y + 54);
         // предметы
-        const its = p.it || [];
+        const its = isMe && G.Settings.data.showItems ? [] : p.it || [];
         for (let j = 0; j < Math.min(its.length, 6); j++) G.Art.itemIcon(c, its[its.length - 1 - j], x + 160 - j * 20, y + 48, 0.45, t);
         if (p.dn) { c.fillStyle = '#ff6070'; c.font = 'bold 12px "Trebuchet MS"'; c.fillText('пал', x + 130, y + 12); }
       });
       // этаж
       c.font = '13px "Trebuchet MS", sans-serif'; c.fillStyle = 'rgba(239,224,192,0.75)'; c.textAlign = 'left';
       if (snap.sc === 'hub') {
-        c.fillText('Лагерь культа · E — улучшить постройку', 22, 90);
+        c.fillText(`Лагерь культа · ${G.Settings.k('use')} — улучшить постройку`, 22, 90);
         const x = G.VW - 20;
         c.textAlign = 'right'; c.font = 'bold 22px "Trebuchet MS", sans-serif'; c.fillStyle = '#efe0c0';
         c.fillText(snap.bank, x - 34, 42);
@@ -328,6 +346,13 @@
         c.fillText(snap.bs.n, G.VW / 2, y - 8);
       }
 
+      // панели HUD (отключаются в настройках)
+      const SD = G.Settings.data;
+      if (snap.st === 'play') {
+        if (SD.showStats) R.statsHud(view, snap, t, dt);
+        if (SD.showItemInfo && snap.sc !== 'hub') R.itemInfoHud(view, snap, lv, t);
+        if (SD.showItems) R.itemsHud(view, snap, t);
+      }
       // баннеры
       c.textAlign = 'center';
       R.banners = R.banners.filter((b) => (b.t += dt) < b.dur);
@@ -374,7 +399,7 @@
         const maxed = lvl >= U.cost.length;
         const cost = maxed ? 0 : U.cost[lvl];
         const can = !maxed && snap.bank >= cost;
-        const lines = [`${U.name}  (ур. ${lvl}/${U.cost.length})`, U.desc, maxed ? 'Максимальный уровень' : `E — ${lvl ? 'улучшить' : 'построить'} за ${cost} костей`];
+        const lines = [`${U.name}  (ур. ${lvl}/${U.cost.length})`, U.desc, maxed ? 'Максимальный уровень' : `${G.Settings.k("use")} — ${lvl ? 'улучшить' : 'построить'} за ${cost} костей`];
         c.font = 'bold 15px "Trebuchet MS", sans-serif';
         const w = Math.max(...lines.map((l) => c.measureText(l).width)) + 24;
         let bx = G.clamp(cx - w / 2, 4, RW - w - 4), by = U.ty < 5 ? (U.ty + U.h) * T + 22 : U.ty * T - 96;

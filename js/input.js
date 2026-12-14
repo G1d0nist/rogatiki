@@ -8,15 +8,18 @@
     useCount: 0,
     canvas: null,
     typing: false,
+    capture: null,
 
     init(canvas) {
       I.canvas = canvas;
       addEventListener('keydown', (e) => {
+        if (I.capture) { e.preventDefault(); e.stopImmediatePropagation(); const f = I.capture; I.capture = null; f(e.code); return; }
         if (I.typing) return;
+        const K = G.Settings.data.keys;
         I.keys[e.code] = true;
-        if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') I.rollQueued = true;
-        if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) I.useCount++;
-        if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+        if (e.code === K.roll) I.rollQueued = true;
+        if (e.code === K.use && !e.repeat) I.useCount++;
+        if (Object.values(K).includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault();
       });
       addEventListener('keyup', (e) => { I.keys[e.code] = false; });
       addEventListener('blur', () => { I.keys = {}; I.mouse.down = false; });
@@ -44,14 +47,14 @@
 
     // px, py — позиция своего игрока в координатах комнаты
     sample(px, py) {
-      const k = I.keys;
+      const k = I.keys, K = G.Settings.data.keys;
       let mx = 0, my = 0, ax = 0, ay = 0, fire = false;
-      if (k.KeyA) mx -= 1; if (k.KeyD) mx += 1;
-      if (k.KeyW) my -= 1; if (k.KeyS) my += 1;
-      // Стрельба стрелками (как в классических рогаликах)
+      if (k[K.left]) mx -= 1; if (k[K.right]) mx += 1;
+      if (k[K.up]) my -= 1; if (k[K.down]) my += 1;
+      // Стрельба клавишами (по умолчанию стрелки)
       let sx = 0, sy = 0;
-      if (k.ArrowLeft) sx -= 1; if (k.ArrowRight) sx += 1;
-      if (k.ArrowUp) sy -= 1; if (k.ArrowDown) sy += 1;
+      if (k[K.shootLeft]) sx -= 1; if (k[K.shootRight]) sx += 1;
+      if (k[K.shootUp]) sy -= 1; if (k[K.shootDown]) sy += 1;
       if (sx || sy) { ax = sx; ay = sy; fire = true; I.mouse.active = false; }
       else {
         const dx = I.mouse.x - (G.OX + px), dy = I.mouse.y - (G.OY + py);

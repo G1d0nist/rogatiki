@@ -271,7 +271,7 @@
       G.Render.frame({
         lv: App.lv, snap: App.snap, me: App.me, meId: App.myId, t: App.t,
         snapAge: (performance.now() - App.snapT) / 1000, snapT: App.renderSnapT || App.t,
-        showNames: App.lobby.length > 1, isHost: App.role !== 'client',
+        showNames: App.lobby.length > 1 && G.Settings.data.showNames, isHost: App.role !== 'client',
       }, dt);
       if (App.paused && App.role === 'solo') {
         const c = G.Render.c; c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(0, 0, G.VW, G.VH);
@@ -294,6 +294,62 @@
       w.onmessage = hostTick;
       workerOk = true;
     } catch (e) { workerOk = false; }
+  }
+
+  // ---------- Настройки ----------
+  const TOGGLES = [
+    ['showStats', 'Характеристики', 'панель слева'],
+    ['showItemInfo', 'Описание артефактов', 'панель сверху'],
+    ['showItems', 'Собранные предметы', 'панель справа'],
+    ['showNames', 'Имена игроков', 'над персонажами'],
+    ['shake', 'Тряска экрана', 'при ударах и взрывах'],
+  ];
+  function openSettings(from) {
+    App.settingsFrom = from;
+    buildSettings();
+    show('settings');
+  }
+  function closeSettings() {
+    G.Input.capture = null;
+    show(App.settingsFrom === 'pause' && App.mode === 'game' ? 'pause' : 'menu');
+    renderHelp();
+  }
+  function buildSettings() {
+    const S = G.Settings, d = S.data;
+    const tg = $('setToggles'); tg.innerHTML = '';
+    for (const [key, name, sub] of TOGGLES) {
+      const l = document.createElement('label');
+      l.innerHTML = `<input type="checkbox" ${d[key] ? 'checked' : ''}><span>${name}<small>${sub}</small></span>`;
+      l.querySelector('input').onchange = (e) => { d[key] = e.target.checked; S.save(); };
+      tg.appendChild(l);
+    }
+    for (const [id, key] of [['volSfx', 'sfx'], ['volMus', 'music']]) {
+      const el = $(id); el.value = d[key]; $(id + 'V').textContent = d[key];
+      el.oninput = () => { d[key] = +el.value; $(id + 'V').textContent = el.value; S.save(); if (key === 'sfx') { G.Audio.resume(); G.Audio.play('blip'); } };
+    }
+    const ks = $('setKeys'); ks.innerHTML = '';
+    for (const [act, name] of G.ACTIONS) {
+      const row = document.createElement('div');
+      row.innerHTML = `<span>${name}</span><button>${S.k(act)}</button>`;
+      const b = row.querySelector('button');
+      b.onclick = () => {
+        for (const o of ks.querySelectorAll('button.wait')) o.classList.remove('wait');
+        b.classList.add('wait'); b.textContent = '…';
+        G.Input.capture = (code) => {
+          if (code !== 'Escape') { S.bind(act, code); G.Render.bgKey = ''; }
+          buildSettings();
+        };
+      };
+      ks.appendChild(row);
+    }
+  }
+  function renderHelp() {
+    const S = G.Settings;
+    $('menuHelp').innerHTML =
+      `<b>${S.k('up')}${S.k('left')}${S.k('down')}${S.k('right')}</b> — ходить · <b>мышь</b> или <b>${S.k('shootUp')}${S.k('shootLeft')}${S.k('shootDown')}${S.k('shootRight')}</b> — стрелять · ` +
+      `<b>${S.k('roll')} / ПКМ</b> — перекат (неуязвимость) · <b>${S.k('use')}</b> — построить / улучшить<br>` +
+      `<b>Геймпад</b>: левый стик — ходить, правый — стрелять, A / LB — перекат<br>` +
+      `<b>Esc</b> — меню · <b>${S.k('mute')}</b> — звук · Павшего товарища поднимают, встав рядом.`;
   }
 
   // ---------- Инициализация ----------
@@ -330,9 +386,15 @@
     $('btnResume').onclick = () => { App.paused = false; show(null); };
     $('btnToLobby').onclick = () => { App.paused = false; returnToLobby(); };
     $('btnQuit').onclick = () => { App.paused = false; backToMenu(); };
+    $('btnSettings').onclick = () => openSettings('menu');
+    $('btnPauseSettings').onclick = () => openSettings('pause');
+    $('btnSetBack').onclick = closeSettings;
+    $('btnResetKeys').onclick = () => { G.Settings.resetKeys(); buildSettings(); renderHelp(); G.Render.bgKey = ''; };
+    renderHelp();
 
     addEventListener('keydown', (e) => {
       if (G.Input.typing) return;
+      if (e.code === 'Escape' && !$('settings').classList.contains('hidden')) { closeSettings(); return; }
       if (e.code === 'Escape' && App.mode === 'game') {
         const open = !$('pause').classList.contains('hidden') && !$('overlay').classList.contains('hidden');
         if (open) { App.paused = false; show(null); }
@@ -342,7 +404,7 @@
           $('pauseNote').textContent = App.role === 'solo' ? 'Игра на паузе' : 'В сетевой игре мир не останавливается!';
         }
       }
-      if (e.code === 'KeyM') toast(G.Audio.toggleMute() ? 'Звук выключен' : 'Звук включён');
+      if (e.code === G.Settings.data.keys.mute) toast(G.Audio.toggleMute() ? 'Звук выключен' : 'Звук включён');
       if (e.code === 'Enter' && App.mode === 'game' && App.world && App.snap && (App.snap.st === 'over' || App.snap.st === 'win')) { App.world.goHub(); hostSync(true); }
     });
 
