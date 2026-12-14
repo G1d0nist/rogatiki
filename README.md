@@ -2,6 +2,8 @@
 
 Браузерная игра в духе «подземелье из комнат + забеги». Вся графика и звук рисуются и синтезируются кодом.
 
+**Играть:** https://g1d0nist.github.io/rogatiki/
+
 ## Запуск
 ```powershell
 powershell -ExecutionPolicy Bypass -File serve.ps1
