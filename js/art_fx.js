@@ -95,6 +95,81 @@
       c.fillStyle = OUT; ell(c, -6, 1, 1.6, 2.4); c.fill(); ell(c, 0, 1, 1.6, 2.4); c.fill();
       [[-9, -6], [3, -6]].forEach(([x, y]) => { c.beginPath(); c.moveTo(x, y); c.lineTo(x - 1, y - 7); c.lineTo(x + 3, y - 2); c.closePath(); fillOut(c, '#4b3652', 1.5); });
     },
+    charge(c, t) {
+      const k = 0.5 + 0.5 * Math.sin((t || 0) * 4);
+      glow(c, 0, 0, 18, '#ff4060', 0.4 + k * 0.4);
+      c.beginPath(); c.moveTo(0, -15); c.bezierCurveTo(12, -2, 11, 12, 0, 13); c.bezierCurveTo(-11, 12, -12, -2, 0, -15); c.closePath();
+      fillOut(c, '#c0203a', 2.5);
+      c.strokeStyle = '#ffd0d8'; c.lineWidth = 2; c.beginPath(); c.arc(0, 3, 5 + k * 2, 0, TAU); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,0.6)'; ell(c, -4, -2, 2, 3.5, 0.4); c.fill();
+    },
+    beam(c, t) {
+      c.save(); c.globalCompositeOperation = 'lighter';
+      c.fillStyle = 'rgba(255,90,60,0.55)'; c.fillRect(2, -4, 16, 8);
+      c.fillStyle = 'rgba(255,230,180,0.9)'; c.fillRect(2, -1.5, 16, 3); c.restore();
+      ell(c, -4, 0, 12, 8.5); fillOut(c, '#f4ecd8', 2.5);
+      circ(c, -2, 0, 5.5); fillOut(c, '#e83a2a', 1.5);
+      c.fillStyle = OUT; circ(c, -1, 0, 2.3); c.fill();
+      c.fillStyle = '#fff'; circ(c, -3.5, -2, 1.3); c.fill();
+    },
+    magnet(c) {
+      c.strokeStyle = OUT; c.lineWidth = 11; c.lineCap = 'butt';
+      c.beginPath(); c.arc(0, -2, 9, Math.PI, 0); c.lineTo(9, 12); c.moveTo(-9, -2); c.lineTo(-9, 12); c.stroke();
+      c.strokeStyle = '#b8402a'; c.lineWidth = 7; c.stroke();
+      c.fillStyle = '#e8e0f0'; c.fillRect(-12.5, 7, 7, 5); c.fillRect(5.5, 7, 7, 5);
+      c.strokeStyle = '#8ab0ff'; c.lineWidth = 1.5;
+      for (const x of [-9, 9]) { c.beginPath(); c.moveTo(x - 3, 16); c.lineTo(x, 19); c.lineTo(x + 3, 16); c.stroke(); }
+    },
+    moths(c, t) {
+      c.strokeStyle = 'rgba(255,230,160,0.5)'; c.lineWidth = 1.5; c.setLineDash([3, 3]); circ(c, 0, 0, 12); c.stroke(); c.setLineDash([]);
+      Art.moth(c, 10, -6, t || 0, null, 0.85); Art.moth(c, -10, 6, (t || 0) + 1, null, 0.85);
+    },
+    vamp(c) {
+      c.beginPath(); c.moveTo(-8, -12); c.quadraticCurveTo(0, -16, 8, -12); c.quadraticCurveTo(8, 2, 1, 15); c.quadraticCurveTo(-8, 2, -8, -12); c.closePath();
+      fillOut(c, '#f4ecd8', 2.5);
+      c.fillStyle = '#c0203a'; ell(c, 2, 13, 3, 4); c.fill();
+      c.fillStyle = 'rgba(192,32,58,0.8)'; ell(c, 1, 6, 2.5, 4, 0.2); c.fill();
+    },
+  };
+
+  // мотылёк-спутник
+  Art.moth = function (c, x, y, t, col, s = 1) {
+    c.save(); c.translate(x, y); c.scale(s, s);
+    const f = Math.sin(t * 28) * 0.5 + 0.5;
+    glow(c, 0, 0, 16, '#ffe9a0', 0.35);
+    c.fillStyle = col ? col.light : '#f4e0b0'; c.strokeStyle = OUT; c.lineWidth = 1.5;
+    for (const sx of [-1, 1]) {
+      c.save(); c.scale(sx, 1);
+      ell(c, 5, -2, 6, 4 + f * 2.5, -0.5); c.fill(); c.stroke();
+      ell(c, 4, 3, 4, 2.5 + f * 1.5, 0.5); c.fill(); c.stroke();
+      c.restore();
+    }
+    ell(c, 0, 0, 2.2, 5); fillOut(c, '#5a3a2a', 1.5);
+    c.restore();
+  };
+
+  // луч
+  Art.beam = function (c, x, y, a, len, t, slot, dmg) {
+    const col = G.PCOL[slot] || G.PCOL[0];
+    const w = 7 + Math.min(10, dmg * 0.7) + Math.sin(t * 40) * 1.5;
+    c.save(); c.translate(x, y); c.rotate(a);
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = col.glow; c.globalAlpha = 0.35; c.fillRect(0, -w, len, w * 2);
+    c.globalAlpha = 0.8; c.fillStyle = col.light; c.fillRect(0, -w * 0.45, len, w * 0.9);
+    c.globalAlpha = 1; c.fillStyle = '#fff'; c.fillRect(0, -w * 0.15, len, w * 0.3);
+    c.globalAlpha = 0.7; c.fillStyle = col.light; circ(c, len, 0, w * 0.9); c.fill(); circ(c, 0, 0, w * 0.8); c.fill();
+    c.restore();
+  };
+
+  // копящийся заряд
+  Art.chargeOrb = function (c, x, y, k, t, slot) {
+    const col = G.PCOL[slot] || G.PCOL[0];
+    const r = 3 + k * 9;
+    glow(c, x, y, r * 3, col.glow, 0.4 + k * 0.5);
+    circ(c, x, y, r); fillOut(c, k >= 1 ? '#fff' : col.light, 2);
+    c.strokeStyle = k >= 1 ? '#ffd36b' : col.light; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(x, y, r + 6, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke();
+    if (k >= 1) { c.fillStyle = '#fff'; Art.star(c, x + Math.cos(t * 9) * (r + 6), y + Math.sin(t * 9) * (r + 6), 2.5); }
   };
 
   const baseIcon = Art.itemIcon;
@@ -127,6 +202,10 @@
       c.beginPath(); c.moveTo(-b.r * 1.3, b.r * 0.6); c.lineTo(0, -b.r * 0.6); c.lineTo(b.r * 1.3, b.r * 0.6); c.stroke();
       c.strokeStyle = '#efe6d2'; c.lineWidth = b.r * 0.9 - 1; c.stroke();
       c.restore();
+    } else if (fx & 256) { // заряженный
+      glow(c, b.x, b.y, b.r * 3.5, b.c < 4 ? G.PCOL[b.c].glow : '#ff6080', 0.8);
+      circ(c, b.x, b.y, b.r); fillOut(c, b.c < 4 ? G.PCOL[b.c].light : '#ff6080', 2.5);
+      circ(c, b.x, b.y, b.r * 0.5); c.fillStyle = '#fff'; c.fill();
     } else if (fx & 16) { // крит — золотой
       glow(c, b.x, b.y, b.r * 4, '#ffd36b', 0.7);
       circ(c, b.x, b.y, b.r); fillOut(c, '#ffd36b', 2);

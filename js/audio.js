@@ -77,6 +77,7 @@
         case 'down': A.tone('triangle', 440, 110, 0.7, 0.2); break;
         case 'revive': [0, 0.1, 0.2, 0.3].forEach((w, i) => A.tone('sine', [440, 554, 659, 880][i], [440, 554, 659, 880][i], 0.25, 0.14, w)); break;
         case 'charge': A.tone('sawtooth', 140, 260, 0.3, 0.08); break;
+        case 'beam': A.tone('square', 520 + Math.random() * 60, 480, 0.06, 0.025); break;
         case 'warp': A.tone('sine', 200, 900, 0.5, 0.15); A.tone('sine', 300, 1300, 0.5, 0.08, 0.05); break;
         case 'gameover': [0, 0.3, 0.6].forEach((w, i) => A.tone('triangle', [330, 262, 196][i], [330, 262, 196][i] * 0.98, 0.5, 0.2, w)); break;
         case 'win': [0, 0.15, 0.3, 0.45, 0.6].forEach((w, i) => A.tone('triangle', [523, 659, 784, 1046, 1318][i], [523, 659, 784, 1046, 1318][i], 0.4, 0.15, w)); break;

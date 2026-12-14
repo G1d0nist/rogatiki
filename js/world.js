@@ -32,6 +32,11 @@
     claw: { shot: 1, name: 'Счастливый коготь', desc: '15% шанс тройного урона', apply: (s) => { s.crit += 0.15; } },
     crown: { shot: 1, name: 'Свечной венец', desc: 'Каждый 6-й выстрел — кольцо из 8 снарядов', apply: (s) => { s.ring = 1; } },
     echo: { shot: 1, name: 'Тень-двойник', desc: 'Каждый выстрел повторяется эхом', apply: (s) => { s.echo = 1; } },
+    charge: { shot: 1, name: 'Кровавый заряд', desc: 'Зажмите выстрел — копится мощный пробивающий снаряд', apply: (s) => { s.charge = 1; } },
+    beam: { shot: 1, name: 'Жгучий взгляд', desc: 'Вместо снарядов — непрерывный луч, бьющий насквозь', apply: (s) => { s.beam = 1; } },
+    magnet: { shot: 1, name: 'Магнитный рог', desc: 'Попадание притягивает врагов к точке удара', apply: (s) => { s.magnet = 1; } },
+    moths: { shot: 2, name: 'Кольцо мотыльков', desc: 'Два мотылька кружат рядом: гасят пули и жалят врагов', apply: (s) => { s.moths += 2; } },
+    vamp: { shot: 2, name: 'Вампирский зуб', desc: 'Каждые 15 убийств лечат половинку сердца', apply: (s) => { s.vamp = 1; } },
   };
   const ITEM_IDS = Object.keys(G.ITEMS);
 
@@ -62,8 +67,9 @@
   G.genFollower = (r) => ({ name: G.pick(FNAMES, r), kind: G.pick(FKINDS, r), col: G.pick(FCOLS, r) });
 
   function baseStats() {
-    return { dmg: 3.5, delay: 0.34, speed: 205, shotSpeed: 440, range: 0.85, size: 7, multi: 1, homing: 0, pierce: false, bounce: 0, fam: 0,
-      frost: 0, poison: 0, boom: 0, chain: 0, back: 0, wiggle: 0, boomer: 0, split: 0, comet: 0, spectral: 0, crit: 0, ring: 0, echo: 0 };
+    return { dmg: 3.5, delay: 0.46, speed: 205, shotSpeed: 440, range: 0.85, size: 7, multi: 1, homing: 0, pierce: false, bounce: 0, fam: 0,
+      frost: 0, poison: 0, boom: 0, chain: 0, back: 0, wiggle: 0, boomer: 0, split: 0, comet: 0, spectral: 0, crit: 0, ring: 0, echo: 0,
+      charge: 0, beam: 0, magnet: 0, moths: 0, vamp: 0 };
   }
 
   // ---------- Враги ----------
@@ -73,8 +79,8 @@
     fly: { hp: 5, r: 11, spd: 95, dmg: 1, fly: true },
     spitter: { hp: 13, r: 17, spd: 30, dmg: 1 },
     charger: { hp: 18, r: 18, spd: 60, dmg: 1 },
-    bloom: { hp: 240, r: 52, spd: 40, dmg: 2, boss: true, name: 'Гнилоцвет' },
-    shepherd: { hp: 330, r: 40, spd: 60, dmg: 2, boss: true, fly: true, name: 'Пастырь Свечей' },
+    bloom: { hp: 200, r: 52, spd: 40, dmg: 2, boss: true, name: 'Гнилоцвет' },
+    shepherd: { hp: 270, r: 40, spd: 60, dmg: 2, boss: true, fly: true, name: 'Пастырь Свечей' },
   };
   G.EDEF = EDEF;
 
@@ -140,7 +146,7 @@
       p.stats = s;
       p.maxHp = 6 + 2 * this.upLvl('heart');
       p.hp = p.maxHp;
-      p.items = []; p.bones = 0; p.downed = false; p.revive = 0; p.inv = 0;
+      p.items = []; p.bones = 0; p.kills = 0; p.charge = 0; p.echoQ = []; p.downed = false; p.revive = 0; p.inv = 0;
     }
 
     // ---------- Лагерь ----------
@@ -531,19 +537,40 @@
         // стрельба
         const s = p.stats;
         p.fireCd -= dt;
-        if (p.input.fire && !p.rolling && p.fireCd <= 0) {
+        const base = Math.atan2(p.input.ay, p.input.ax);
+        const firing = p.input.fire && !p.rolling;
+        p.beam = 0; p.beamB = 0;
+        if (s.beam) {
+          if (firing) this.beamTick(p, base, dt);
+        } else if (s.charge) {
+          const need = Math.max(0.5, s.delay * 2.4);
+          if (firing) p.charge = Math.min(1, (p.charge || 0) + dt / need);
+          else if (p.charge > 0) {
+            if (p.charge >= 0.2) this.shootPattern(p, base, 1 + 3.2 * p.charge, { big: p.charge });
+            p.charge = 0;
+          }
+        } else if (firing && p.fireCd <= 0) {
           p.fireCd = s.delay;
-          const base = Math.atan2(p.input.ay, p.input.ax);
-          this.volley(p, base);
-          if (s.back) this.volley(p, base + Math.PI);
-          if (s.echo) (p.echoQ = p.echoQ || []).push({ t: 0.13, a: base });
-          p.shotN = (p.shotN || 0) + 1;
-          if (s.ring && p.shotN % 6 === 0) for (let i = 0; i < 8; i++) this.playerBullet(p, base + (i * Math.PI) / 4, 0.8);
-          this.ev({ k: 'shoot', s: p.slot });
+          this.shootPattern(p, base, 1, null);
         }
         if (p.echoQ && p.echoQ.length) {
           for (const q of p.echoQ) q.t -= dt;
-          while (p.echoQ.length && p.echoQ[0].t <= 0) { const q = p.echoQ.shift(); this.volley(p, q.a, 0.7); }
+          while (p.echoQ.length && p.echoQ[0].t <= 0) { const q = p.echoQ.shift(); this.volley(p, q.a, 0.7 * q.mul, q.opt); }
+        }
+        // мотыльки
+        if (s.moths) {
+          p.mothCd = (p.mothCd || 0) - dt;
+          const sting = p.mothCd <= 0;
+          if (sting) p.mothCd = 0.25;
+          for (let i = 0; i < s.moths; i++) {
+            const a = this.time * 3 + (i / s.moths) * Math.PI * 2;
+            const mx = p.x + Math.cos(a) * 42, my = p.y - 6 + Math.sin(a) * 32;
+            for (const b of this.bullets) if (!b.o && !b.dead && G.dist(mx, my, b.x, b.y) < b.r + 10) { b.dead = 1; }
+            if (sting) for (const e of this.enemies) {
+              if (e.spawn > 0 || e.st === 't' || (e.st === 'j' && e.h > 30)) continue;
+              if (G.dist(mx, my, e.x, e.y) < e.r + 9) { e.hp -= s.dmg * 0.5; e.flash = 0.08; e.lastPid = p.id; }
+            }
+          }
         }
         // спутники
         if (s.fam > 0) {
@@ -569,14 +596,69 @@
       }
     }
 
-    // Залп с учётом мультивыстрела
-    volley(p, base, mul = 1) {
+    // Полный выстрел: залп + зеркало + эхо + венец
+    shootPattern(p, base, mul, opt) {
       const s = p.stats;
-      const spread = s.multi > 1 ? 0.17 : 0;
-      for (let i = 0; i < s.multi; i++) this.playerBullet(p, base + (i - (s.multi - 1) / 2) * spread, mul);
+      this.volley(p, base, mul, opt);
+      if (s.back) this.volley(p, base + Math.PI, mul, opt);
+      if (s.echo) (p.echoQ = p.echoQ || []).push({ t: 0.13, a: base, mul, opt });
+      p.shotN = (p.shotN || 0) + 1;
+      if (s.ring && p.shotN % 6 === 0) for (let i = 0; i < 8; i++) this.playerBullet(p, base + (i * Math.PI) / 4, 0.8);
+      this.ev({ k: 'shoot', s: p.slot, big: opt && opt.big ? 1 : 0 });
     }
 
-    playerBullet(p, a, mul = 1) {
+    // Залп с учётом мультивыстрела
+    volley(p, base, mul = 1, opt = null) {
+      const s = p.stats;
+      const spread = s.multi > 1 ? 0.17 : 0;
+      for (let i = 0; i < s.multi; i++) this.playerBullet(p, base + (i - (s.multi - 1) / 2) * spread, mul, opt);
+    }
+
+    // Луч: проверка стен, урон всем врагам на линии каждые 0.1 с
+    beamRay(p, a) {
+      const s = p.stats;
+      const len = Math.min(620, s.range * s.shotSpeed * 0.9 + 80);
+      const ox = p.x + Math.cos(a) * 18, oy = p.y - 6 + Math.sin(a) * 14;
+      let L = 0;
+      for (; L < len; L += 6) {
+        const tx = Math.floor((ox + Math.cos(a) * L) / T), ty = Math.floor((oy + Math.sin(a) * L) / T);
+        const tile = (tx < 0 || ty < 0 || tx >= G.RW || ty >= G.RH) ? TILE.WALL : this.room.grid.charCodeAt(ty * G.RW + tx) - 48;
+        if (s.spectral ? (tile === TILE.WALL || tile === TILE.DOOR) : tile !== TILE.FLOOR) break;
+      }
+      return { ox, oy, L };
+    }
+
+    beamTick(p, base, dt) {
+      const s = p.stats;
+      const rays = [base];
+      if (s.back) rays.push(base + Math.PI);
+      const res = rays.map((a) => ({ a, ...this.beamRay(p, a) }));
+      p.beam = Math.round(res[0].L); p.beamB = res[1] ? Math.round(res[1].L) : 0;
+      p.beamCd = (p.beamCd || 0) - dt;
+      if (p.beamCd > 0) return;
+      p.beamCd = 0.1;
+      p.beamN = (p.beamN || 0) + 1;
+      const n = p.beamN;
+      const width = 8 + s.size * 0.8 + (s.multi - 1) * 5;
+      const dmg = ((s.dmg * 0.1) / s.delay) * 0.9 * (s.charge ? 1.25 : 1) * Math.pow(s.multi, 0.5) * (s.echo ? 1.3 : 1);
+      for (const r of res) {
+        const dx = Math.cos(r.a), dy = Math.sin(r.a);
+        for (const e of this.enemies) {
+          if (e.spawn > 0 || e.hp <= 0 || e.st === 't' || (e.st === 'j' && e.h > 30)) continue;
+          const t = G.clamp((e.x - r.ox) * dx + (e.y - r.oy) * dy, 0, r.L);
+          if (G.dist(e.x, e.y, r.ox + dx * t, r.oy + dy * t) > e.r + width / 2) continue;
+          const crit = s.crit > 0 && Math.random() < s.crit;
+          this.bulletHit({
+            x: e.x, y: e.y, vx: dx * 400, vy: dy * 400, r: width / 2, dmg: dmg * (crit ? 3 : 1), crit, c: p.slot, pid: p.id, o: 1, hit: [],
+            frost: s.frost, poison: s.poison, boom: s.boom && n % 5 === 0, chain: n % 4 === 0 ? s.chain : 0, magnet: s.magnet && n % 5 === 0,
+            split: 0, quiet: n % 3 !== 0,
+          }, e);
+        }
+      }
+      if (n % 2 === 0) this.ev({ k: 'beam', s: p.slot });
+    }
+
+    playerBullet(p, a, mul = 1, opt = null) {
       const s = p.stats;
       const crit = s.crit > 0 && Math.random() < s.crit;
       const b = {
@@ -585,8 +667,9 @@
         r: s.size * (crit ? 1.35 : 1), life: s.range * (s.boomer ? 1.6 : 1), dmg: s.dmg * mul * (crit ? 3 : 1), o: 1, pid: p.id, c: p.slot,
         pierce: s.pierce || !!s.boomer, homing: s.homing, bounce: s.bounce, hit: [],
         frost: s.frost, poison: s.poison, boom: s.boom, chain: s.chain, wiggle: s.wiggle, boomer: s.boomer,
-        split: s.split, comet: s.comet, spectral: s.spectral, crit,
+        split: s.split, comet: s.comet, spectral: s.spectral, crit, magnet: s.magnet,
       };
+      if (opt && opt.big) { b.r *= 1 + opt.big * 1.3; b.pierce = true; b.life *= 1.25; b.big = 1; }
       b.life0 = b.life; b.dmg0 = b.dmg; b.sp0 = s.shotSpeed; b.r0 = b.r;
       if (b.wiggle) { b.bx = b.x; b.by = b.y; b.wt = 0; }
       this.bullets.push(b);
@@ -595,12 +678,20 @@
 
     // Битовая маска эффектов снаряда для отрисовки
     bulletFx(b) {
-      return (b.frost ? 1 : 0) | (b.poison ? 2 : 0) | (b.boom ? 4 : 0) | (b.chain ? 8 : 0) | (b.crit ? 16 : 0) | (b.spectral ? 32 : 0) | (b.comet ? 64 : 0) | (b.boomer ? 128 : 0);
+      return (b.frost ? 1 : 0) | (b.poison ? 2 : 0) | (b.boom ? 4 : 0) | (b.chain ? 8 : 0) | (b.crit ? 16 : 0) | (b.spectral ? 32 : 0) | (b.comet ? 64 : 0) | (b.boomer ? 128 : 0) | (b.big ? 256 : 0);
     }
 
     // Урон врагу от снаряда игрока + эффекты попадания
     bulletHit(b, e) {
-      e.hp -= b.dmg; e.flash = 0.08;
+      e.hp -= b.dmg; e.flash = 0.08; e.lastPid = b.pid;
+      if (b.magnet) {
+        for (const o of this.enemies) {
+          if (EDEF[o.ty].boss || o.spawn > 0) continue;
+          const d = G.dist(o.x, o.y, b.x, b.y);
+          if (d < 130 && d > 4) { const k = Math.min(d - 4, 40) / d; G.moveCircle(o, (b.x - o.x) * k, (b.y - o.y) * k, o.r * 0.8, EDEF[o.ty].fly ? this.solidFly : this.solid); }
+        }
+        this.ev({ k: 'mag', x: b.x, y: b.y });
+      }
       if (b.frost) e.slow = 2;
       if (b.poison) { e.poison = 3; e.pdmg = Math.max(e.pdmg || 0, b.dmg * 0.3); }
       if (b.boom) {
@@ -621,7 +712,7 @@
         if (pts.length > 1) this.ev({ k: 'zap', pts });
       }
       if (b.split && !b.child) this.splitBullet(b);
-      this.ev({ k: 'hit', x: b.x, y: b.y, c: b.c, cr: b.crit ? 1 : 0 });
+      if (!b.quiet || b.crit) this.ev({ k: 'hit', x: b.x, y: b.y, c: b.c, cr: b.crit ? 1 : 0 });
     }
 
     splitBullet(b) {
@@ -875,6 +966,7 @@
       const out = [];
       for (const b of this.bullets) {
         if (b._new) { b._new = 0; out.push(b); continue; } // осколки начинают со следующего шага
+        if (b.dead) { this.ev({ k: 'pop', x: b.x, y: b.y, c: b.c }); continue; } // погашен мотыльком
         b.life -= dt;
         if (b.comet) {
           const sp = Math.hypot(b.vx, b.vy), k = Math.min(1 + dt * 1.4, (b.sp0 * 2.6) / sp);
@@ -960,6 +1052,14 @@
     killEnemy(e) {
       const d = EDEF[e.ty];
       this.ev({ k: 'die', x: e.x, y: e.y, ty: e.ty, boss: d.boss ? 1 : 0 });
+      const killer = e.lastPid && this.playerById(e.lastPid);
+      if (killer && killer.stats.vamp && !killer.downed) {
+        killer.kills = (killer.kills || 0) + 1;
+        if (killer.kills % 15 === 0) {
+          killer.hp = Math.min(killer.maxHp, killer.hp + 1);
+          this.ev({ k: 'heal', x: killer.x, y: killer.y });
+        }
+      }
       if (d.boss) { this.boss = null; return; }
       const luck = 1 + 0.4 * this.upLvl('luck');
       const r = Math.random();
@@ -1101,6 +1201,8 @@
           id: p.id, x: R(p.x), y: R(p.y), a: R(p.a * 100) / 100, hp: p.hp, mh: p.maxHp, dn: p.downed ? 1 : 0,
           rv: R(p.revive * 100) / 100, iv: p.inv > 0 ? 1 : 0, rl: p.rolling ? 1 : 0, sl: p.slot, tp: p.tp,
           nm: p.name, bn: p.bones, fm: p.stats.fam, sp: R(p.stats.speed), it: p.items,
+          ch: p.charge ? Math.round(p.charge * 100) / 100 : 0, bm: p.beam ? [p.beam, p.beamB] : 0, mo: p.stats.moths,
+          vk: p.stats.vamp ? (p.kills || 0) % 15 : -1,
           ss: [Math.round(p.stats.dmg * 10) / 10, Math.round((1 / p.stats.delay) * 10) / 10, Math.round((p.stats.speed / 205) * 100) / 100,
             Math.round(((p.stats.range * p.stats.shotSpeed) / T) * 10) / 10, Math.round((p.stats.shotSpeed / 440) * 100) / 100, p.stats.multi],
         })),

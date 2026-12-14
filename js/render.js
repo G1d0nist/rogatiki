@@ -38,7 +38,7 @@
       const A = G.Audio;
       const colOf = (c) => (c < 4 ? G.PCOL[c].light : c === 5 ? '#c080ff' : c === 6 ? '#b0e060' : c === 7 ? '#ffb070' : '#ff6070');
       switch (ev.k) {
-        case 'shoot': A.play('shoot', 1 + ev.s * 0.06); break;
+        case 'shoot': if (ev.big) { A.play('thud', 0.8); A.play('shoot', 0.6); } else A.play('shoot', 1 + ev.s * 0.06); break;
         case 'eshoot': A.play('eshoot'); break;
         case 'pop': R.burst(ev.x, ev.y, 4, colOf(ev.c), 70, 0.25, 2.5); A.play('pop'); break;
         case 'hit':
@@ -51,6 +51,8 @@
           R.shake = Math.max(R.shake, 4); A.play('thud', 1.4);
           break;
         case 'zap': R.zaps.push({ pts: ev.pts, life: 0.2 }); A.play('charge'); break;
+        case 'mag': R.ring(ev.x, ev.y, '#8ab0ff', 60); break;
+        case 'beam': A.play('beam'); break;
         case 'ptick': R.burst(ev.x, ev.y - 6, 3, '#7ad04a', 50, 0.4, 2.5, -40); break;
         case 'die': {
           const big = ev.boss;
@@ -199,7 +201,16 @@
           } else { G.Art.enemy(c, e, t, R.floor); if (e.fx) G.Art.status(c, e, t); }
         } else {
           const p = en.o;
+          if (p.bm && !p.dn) {
+            G.Art.beam(c, p.x + Math.cos(p.a) * 18, p.y - 6 + Math.sin(p.a) * 14, p.a, p.bm[0], t, p.sl, p.ss ? p.ss[0] : 3.5);
+            if (p.bm[1]) G.Art.beam(c, p.x - Math.cos(p.a) * 18, p.y - 6 - Math.sin(p.a) * 14, p.a + Math.PI, p.bm[1], t, p.sl, p.ss ? p.ss[0] : 3.5);
+          }
           G.Art.player(c, p, t, view.showNames && p.id !== view.meId);
+          if (p.ch > 0 && !p.dn) G.Art.chargeOrb(c, p.x + Math.cos(p.a) * 22, p.y - 8 + Math.sin(p.a) * 16, p.ch, t, p.sl);
+          if (p.mo && !p.dn) for (let i = 0; i < p.mo; i++) {
+            const ma = (snap.tm + (t - view.snapT)) * 3 + (i / p.mo) * Math.PI * 2;
+            G.Art.moth(c, p.x + Math.cos(ma) * 42, p.y - 6 + Math.sin(ma) * 32, t + i, G.PCOL[p.sl]);
+          }
           if (p.fm && !p.dn) for (let i = 0; i < p.fm; i++) {
             const fa = (snap.tm + (t - view.snapT)) * 2.5 + (i / p.fm) * Math.PI * 2;
             G.Art.imp(c, p.x + Math.cos(fa) * 34, p.y - 10 + Math.sin(fa) * 26, t, G.PCOL[p.sl]);
