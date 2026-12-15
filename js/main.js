@@ -37,14 +37,14 @@
 
   function renderLobby() {
     $('lobbyCode').textContent = App.role === 'solo' ? '—' : App.code;
-    $('lobbyMode').textContent = App.transport === 'local' ? 'Тест на этом компьютере (вкладки браузера)' : 'Онлайн (через интернет)';
+    $('lobbyMode').textContent = G.t(App.transport === 'local' ? 'Тест на этом компьютере (вкладки браузера)' : 'Онлайн (через интернет)');
     const ul = $('lobbyList'); ul.innerHTML = '';
     for (let s = 0; s < G.MAX_PLAYERS; s++) {
       const p = App.lobby.find((q) => q.slot === s);
       const li = document.createElement('li');
       const col = G.PCOL[s];
       li.innerHTML = `<span class="dot" style="background:${col.main}"></span>` +
-        (p ? `<b style="color:${col.light}">${escapeHtml(p.name)}</b>${p.id === App.myId ? ' <i>(вы)</i>' : ''}${p.id === HOST_ID ? ' <i>— хост</i>' : ''}${p.off ? ' <i>— нет связи</i>' : ''}` : '<span class="empty">свободно</span>');
+        (p ? `<b style="color:${col.light}">${escapeHtml(p.name)}</b>${p.id === App.myId ? ` <i>${G.t('(вы)')}</i>` : ''}${p.id === HOST_ID ? ` <i>${G.t('— хост')}</i>` : ''}${p.off ? ` <i>${G.t('— нет связи')}</i>` : ''}` : `<span class="empty">${G.t('свободно')}</span>`);
       ul.appendChild(li);
     }
     $('btnStart').classList.toggle('hidden', App.role === 'client');
@@ -62,8 +62,8 @@
 
   function getName() {
     let n = $('nameInput').value.trim().slice(0, 14);
-    if (!n) n = 'Рогатик-' + Math.floor(Math.random() * 90 + 10);
-    localStorage.setItem('rogatiki.name', n);
+    if (!n) n = G.t('Рогатик') + '-' + Math.floor(Math.random() * 90 + 10);
+    G.Store.setItem('rogatiki.name', n);
     return n;
   }
 
@@ -78,7 +78,7 @@
     App.conns.clear();
     if (solo) { startGame(); return; }
     App.code = G.genCode();
-    setStatus('Создаём комнату…');
+    setStatus(G.t('Создаём комнату…'));
     G.Net.host(App.code, App.transport, {
       onReady() { setStatus(''); App.mode = 'lobby'; renderLobby(); show('lobby'); },
       onError(msg) { setStatus(msg); G.Net.shutdown(); },
@@ -93,10 +93,10 @@
             // держим место — вдруг вернётся
             p.off = 1; p.offT = Date.now();
             App.world.setOffline(conn.id, true);
-            toast(`${p.name} потерял связь — ждём его ${GHOST_MS / 1000} с`);
+            toast(G.t('{n} потерял связь — ждём {s} с', { n: p.name, s: GHOST_MS / 1000 }));
           } else {
             App.lobby = App.lobby.filter((q) => q.id !== conn.id);
-            if (p) toast(`${p.name} отключился`);
+            if (p) toast(G.t('{n} отключился', { n: p.name }));
             if (App.world) App.world.removePlayer(conn.id);
           }
           broadcastLobby();
@@ -124,18 +124,18 @@
           conn.send(App.world.level());
         }
         broadcastLobby();
-        toast(`${back.name} вернулся`);
+        toast(G.t('{n} вернулся', { n: back.name }));
         if (App.mode === 'lobby') renderLobby();
         return;
       }
       const slot = freeSlot();
       if (slot < 0) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 200); return; }
-      const name = String(m.name || 'Гость').slice(0, 14);
+      const name = String(m.name || G.t('Гость')).slice(0, 14);
       App.conns.set(conn.id, conn);
       App.lobby.push({ id: conn.id, name, slot, tok: m.tok });
       conn.send({ t: 'welcome', id: conn.id, slot });
       broadcastLobby();
-      toast(`${name} присоединился`);
+      toast(G.t('{n} присоединился', { n: name }));
       if (App.mode === 'lobby') renderLobby();
       if (App.mode === 'game' && App.world) {
         App.world.addPlayer(conn.id, name, slot);
@@ -162,7 +162,7 @@
       for (const p of gone) {
         App.lobby = App.lobby.filter((q) => q !== p);
         if (App.world) App.world.removePlayer(p.id);
-        toast(`${p.name} не вернулся`);
+        toast(G.t('{n} не вернулся', { n: p.name }));
       }
       if (gone.length) { broadcastLobby(); if (App.mode === 'lobby') renderLobby(); }
     } else if (App.role === 'client' && App.conn && !App.reconnecting) {
@@ -191,7 +191,7 @@
     const step = 1 / 60;
     while (App.simAcc >= step) {
       App.simAcc -= step;
-      if (App.paused && App.role === 'solo') continue;
+      if ((App.paused || G.Platform.adBusy) && App.role === 'solo') continue;
       // ввод хоста
       if (App.me) App.world.setInput(HOST_ID, packInput());
       App.world.update(step);
@@ -216,12 +216,12 @@
   // ---------- Клиент ----------
   function joinRoom() {
     const code = $('codeInput').value.trim().toUpperCase();
-    if (code.length < 4) { setStatus('Введите код комнаты'); return; }
+    if (code.length < 4) { setStatus(G.t('Введите код комнаты')); return; }
     App.name = getName();
     App.role = 'client';
     App.code = code;
     App.reconnecting = false;
-    setStatus('Подключаемся…');
+    setStatus(G.t('Подключаемся…'));
     connectToHost((msg) => setStatus(msg));
   }
 
@@ -237,7 +237,7 @@
           if (App.role !== 'client' || App.conn !== conn) return;
           App.conn = null;
           if (App.mode === 'game' || App.mode === 'lobby') startReconnect();
-          else { toast('Соединение с хостом потеряно'); backToMenu(); }
+          else { toast(G.t('Соединение с хостом потеряно')); backToMenu(); }
         });
         conn.send({ t: 'hello', name: App.name, tok: getToken() });
       },
@@ -250,10 +250,10 @@
     if (App.reconnecting) return;
     App.reconnecting = true;
     App.reconStart = Date.now();
-    toast('Связь с хостом потеряна — переподключаемся…');
+    toast(G.t('Связь с хостом потеряна — переподключаемся…'));
     const tryOnce = () => {
       if (!App.reconnecting || App.role !== 'client') return;
-      if (Date.now() - App.reconStart > 60000) { App.reconnecting = false; toast('Не удалось вернуться в игру'); backToMenu(); return; }
+      if (Date.now() - App.reconStart > 60000) { App.reconnecting = false; toast(G.t('Не удалось вернуться в игру')); backToMenu(); return; }
       connectToHost(() => setTimeout(tryOnce, 3000));
     };
     tryOnce();
@@ -264,10 +264,10 @@
     switch (m.t) {
       case 'welcome':
         App.myId = m.id; setStatus('');
-        if (App.reconnecting) { App.reconnecting = false; toast('Снова в игре!'); }
+        if (App.reconnecting) { App.reconnecting = false; toast(G.t('Снова в игре!')); }
         App.mode = 'lobby'; renderLobby(); show('lobby');
         break;
-      case 'full': setStatus('Комната заполнена (максимум 4 игрока).'); break;
+      case 'full': setStatus(G.t('Комната заполнена (максимум 4 игрока).')); break;
       case 'lobby': App.lobby = m.players; if (App.mode === 'lobby') renderLobby(); break;
       case 'start': beginPlay(); break;
       case 'lv': onLevel(m); break;
@@ -293,7 +293,11 @@
   }
 
   function onSnap(s) {
+    const prevSt = App.snap && App.snap.st;
     App.snap = s;
+    // Победа — праздник на сайте; после конца забега гостю показываем рекламу (хосту — по Enter)
+    if (s.st === 'win' && prevSt && prevSt !== 'win') G.Platform.happytime();
+    if (App.role === 'client' && (prevSt === 'over' || prevSt === 'win') && s.st !== prevSt) G.Platform.midgame();
     App.snapT = performance.now();
     App.renderSnapT = App.t;
     const mine = s.p.find((p) => p.id === App.myId);
@@ -342,10 +346,10 @@
     if (App.mode === 'game' && App.snap && App.lv) {
       const me = App.me;
       const inp = G.Input.sample(me.x, me.y);
-      if (App.paused || $('overlay').classList.contains('hidden') === false) { inp.mx = inp.my = 0; inp.fire = false; inp.roll = false; }
+      if (App.paused || G.Platform.adBusy || $('overlay').classList.contains('hidden') === false) { inp.mx = inp.my = 0; inp.fire = false; inp.roll = false; }
       App.lastInput = inp;
       me.a = Math.atan2(inp.ay, inp.ax);
-      if (me.tp >= 0 && App.snap.st === 'play' && !(App.paused && App.role === 'solo')) {
+      if (me.tp >= 0 && App.snap.st === 'play' && !((App.paused || G.Platform.adBusy) && App.role === 'solo')) {
         const ev = G.movePlayer(me, inp, dt, App.solid, me.speed || 205);
         if (ev === 'roll') G.Audio.play('roll');
       }
@@ -359,10 +363,13 @@
         snapAge: (performance.now() - App.snapT) / 1000, snapT: App.renderSnapT || App.t,
         showNames: App.lobby.length > 1 && G.Settings.data.showNames, isHost: App.role !== 'client',
       }, dt);
+      if (!App.paused && !G.Platform.adBusy && $('overlay').classList.contains('hidden')) {
+        G.Tutorial.frame(G.Render.c, { snap: App.snap, lv: App.lv, me: App.me, myId: App.myId, inp, dt });
+      }
       if (App.reconnecting) {
         const c = G.Render.c; c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(0, G.VH / 2 - 40, G.VW, 80);
         c.font = 'bold 22px "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.fillStyle = '#ffd36b';
-        c.fillText('Связь потеряна — переподключаемся… ' + Math.max(0, Math.ceil(60 - (Date.now() - App.reconStart) / 1000)) + ' с', G.VW / 2, G.VH / 2 + 8);
+        c.fillText(G.t('Связь потеряна — переподключаемся… {s} с', { s: Math.max(0, Math.ceil(60 - (Date.now() - App.reconStart) / 1000)) }), G.VW / 2, G.VH / 2 + 8);
       }
       if (App.paused && App.role === 'solo') {
         const c = G.Render.c; c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(0, 0, G.VW, G.VH);
@@ -373,6 +380,9 @@
     } else {
       G.Render.title(App.t);
     }
+    // сайт площадки должен знать, когда идёт сама игра (не меню, не пауза, не итоги забега)
+    G.Platform.setPlaying(App.mode === 'game' && !App.paused && $('overlay').classList.contains('hidden') &&
+      !!App.snap && (App.snap.st === 'play' || App.snap.st === 'hub'));
     requestAnimationFrame(loop);
   }
 
@@ -410,7 +420,7 @@
     const tg = $('setToggles'); tg.innerHTML = '';
     for (const [key, name, sub] of TOGGLES) {
       const l = document.createElement('label');
-      l.innerHTML = `<input type="checkbox" ${d[key] ? 'checked' : ''}><span>${name}<small>${sub}</small></span>`;
+      l.innerHTML = `<input type="checkbox" ${d[key] ? 'checked' : ''}><span>${G.t(name)}<small>${G.t(sub)}</small></span>`;
       l.querySelector('input').onchange = (e) => { d[key] = e.target.checked; S.save(); };
       tg.appendChild(l);
     }
@@ -435,22 +445,25 @@
     }
   }
   function renderHelp() {
-    const S = G.Settings;
+    const S = G.Settings, t = G.t;
     $('menuHelp').innerHTML =
-      `<b>${S.k('up')}${S.k('left')}${S.k('down')}${S.k('right')}</b> — ходить · <b>мышь</b> или <b>${S.k('shootUp')}${S.k('shootLeft')}${S.k('shootDown')}${S.k('shootRight')}</b> — стрелять · ` +
-      `<b>${S.k('roll')} / ПКМ</b> — перекат (неуязвимость) · <b>${S.k('use')}</b> — построить / улучшить<br>` +
-      `<b>Геймпад</b>: левый стик — ходить, правый — стрелять, A / LB — перекат<br>` +
-      `<b>Esc</b> — меню · <b>${S.k('mute')}</b> — звук · Павшего товарища поднимают, встав рядом.`;
+      `<b>${S.k('up')}${S.k('left')}${S.k('down')}${S.k('right')}</b> — ${t('ходить')} · <b>${t('мышь')}</b> ${t('или')} <b>${S.k('shootUp')}${S.k('shootLeft')}${S.k('shootDown')}${S.k('shootRight')}</b> — ${t('стрелять')} · ` +
+      `<b>${S.k('roll')} / ${t('ПКМ')}</b> — ${t('перекат (неуязвимость)')} · <b>${S.k('use')}</b> — ${t('построить / улучшить')}<br>` +
+      `<b>${t('Геймпад')}</b>: ${t('левый стик — ходить, правый — стрелять, A / LB — перекат')}<br>` +
+      `<b>Esc</b> — ${t('меню')} · <b>${S.k('mute')}</b> — ${t('звук')} · ${t('Павшего товарища поднимают, встав рядом.')}`;
   }
 
   // ---------- Инициализация ----------
-  function init() {
+  async function init() {
+    // площадка (CrazyGames SDK) — до чтения сохранений, настроек и языка
+    await G.Platform.init();
+    G.Settings.load(); G.Settings.apply(); G.detectLang();
     const cv = $('game');
     G.Input.init(cv);
     G.Render.init(cv);
     startWorkerTimer();
 
-    $('nameInput').value = localStorage.getItem('rogatiki.name') || '';
+    $('nameInput').value = G.Store.getItem('rogatiki.name') || '';
     for (const el of document.querySelectorAll('input')) {
       el.addEventListener('focus', () => { G.Input.typing = true; });
       el.addEventListener('blur', () => { G.Input.typing = false; });
@@ -459,13 +472,32 @@
       App.transport = t;
       $('tOnline').classList.toggle('on', t === 'online');
       $('tLocal').classList.toggle('on', t === 'local');
-      $('transportHint').textContent = t === 'online'
+      $('transportHint').textContent = G.t(t === 'online'
         ? 'Друзья подключаются из любого места по коду комнаты (нужен интернет).'
-        : 'Для проверки: откройте игру во второй вкладке этого же браузера и подключитесь по коду.';
+        : 'Для проверки: откройте игру во второй вкладке этого же браузера и подключитесь по коду.');
     };
     $('tOnline').onclick = () => setTransport('online');
     $('tLocal').onclick = () => setTransport('local');
     setTransport(location.hash === '#local' ? 'local' : 'online');
+
+    // Язык: кнопки EN / УКР / РУС; при смене перерисовываем всё, что собрано из текста
+    const langSeg = $('langSeg');
+    const renderLang = () => {
+      langSeg.innerHTML = '';
+      for (const [code, label] of G.LANGS) {
+        const b = document.createElement('button');
+        b.textContent = label;
+        b.classList.toggle('on', G.lang === code);
+        b.onclick = () => G.setLang(code);
+        langSeg.appendChild(b);
+      }
+    };
+    G.onLang(() => {
+      renderLang(); renderHelp(); setTransport(App.transport);
+      if (!$('lobby').classList.contains('hidden')) renderLobby();
+      if (!$('settings').classList.contains('hidden')) buildSettings();
+      G.Render.bgKey = '';
+    });
 
     $('btnSolo').onclick = () => { G.Audio.resume(); startHosting(true); };
     $('btnHost').onclick = () => { G.Audio.resume(); startHosting(false); };
@@ -473,7 +505,7 @@
     $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(); });
     $('btnStart').onclick = () => { if (App.role === 'host') startGame(); };
     $('btnLeave').onclick = () => backToMenu();
-    $('btnCopy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(App.code).then(() => toast('Код скопирован')); };
+    $('btnCopy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(App.code).then(() => toast(G.t('Код скопирован'))); };
     $('btnResume').onclick = () => { App.paused = false; show(null); };
     $('btnToLobby').onclick = () => { App.paused = false; returnToLobby(); };
     $('btnQuit').onclick = () => { App.paused = false; backToMenu(); };
@@ -481,7 +513,7 @@
     $('btnPauseSettings').onclick = () => openSettings('pause');
     $('btnSetBack').onclick = closeSettings;
     $('btnResetKeys').onclick = () => { G.Settings.resetKeys(); buildSettings(); renderHelp(); G.Render.bgKey = ''; };
-    renderHelp();
+    G.applyLang();
 
     addEventListener('keydown', (e) => {
       if (G.Input.typing) return;
@@ -492,14 +524,18 @@
         else {
           App.paused = true; show('pause');
           $('btnToLobby').classList.toggle('hidden', App.role !== 'host');
-          $('pauseNote').textContent = App.role === 'solo' ? 'Игра на паузе' : 'В сетевой игре мир не останавливается!';
+          $('pauseNote').textContent = G.t(App.role === 'solo' ? 'Игра на паузе' : 'В сетевой игре мир не останавливается!');
         }
       }
-      if (e.code === G.Settings.data.keys.mute) toast(G.Audio.toggleMute() ? 'Звук выключен' : 'Звук включён');
-      if (e.code === 'Enter' && App.mode === 'game' && App.world && App.snap && (App.snap.st === 'over' || App.snap.st === 'win')) { App.world.goHub(); hostSync(true); }
+      if (e.code === G.Settings.data.keys.mute) toast(G.t(G.Audio.toggleMute() ? 'Звук выключен' : 'Звук включён'));
+      if (e.code === 'Enter' && App.mode === 'game' && App.world && App.snap && (App.snap.st === 'over' || App.snap.st === 'win') && !G.Platform.adBusy) {
+        // конец забега — логичная пауза для рекламы; в лагерь возвращаемся после неё
+        G.Platform.midgame(() => { if (App.world && App.snap && (App.snap.st === 'over' || App.snap.st === 'win')) { App.world.goHub(); hostSync(true); } });
+      }
     });
 
     show('menu');
+    G.Platform.loadingDone();
     requestAnimationFrame(loop);
   }
 

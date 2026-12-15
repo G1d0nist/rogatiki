@@ -69,7 +69,7 @@
           A.play('hurt');
           if (me && ev.id === me.id) { me.kx = ev.kx; me.ky = ev.ky; R.shake = Math.max(R.shake, 9); R.hurtFlash = 0.35; }
           break;
-        case 'down': R.burst(ev.x, ev.y, 20, G.PCOL[ev.s].main, 160, 0.8, 4, 100); A.play('down'); R.banner(`${G.PCOL[ev.s].name} пал!`, 'Встаньте рядом, чтобы поднять', G.PCOL[ev.s].light, 2.2); break;
+        case 'down': R.burst(ev.x, ev.y, 20, G.PCOL[ev.s].main, 160, 0.8, 4, 100); A.play('down'); R.banner(G.t('{n} пал!', { n: G.PCOL[ev.s].name }), G.t('Встаньте рядом, чтобы поднять'), G.PCOL[ev.s].light, 2.2); break;
         case 'revive': R.ring(ev.x, ev.y, G.PCOL[ev.s].light, 70); R.burst(ev.x, ev.y, 20, G.PCOL[ev.s].light, 150, 0.7, 3); A.play('revive'); break;
         case 'bone': R.burst(ev.x, ev.y, 8, '#fff0c0', 100, 0.4, 2.5); A.play('bone'); break;
         case 'coin': R.burst(ev.x, ev.y, 8, '#ffd040', 100, 0.4, 2.5); A.play('coin'); break;
@@ -81,9 +81,9 @@
           A.play('charge', 1.6);
           break;
         case 'buy': R.burst(ev.x, ev.y - 20, 14, '#ffd040', 160, 0.5, 3); A.play('item'); break;
-        case 'secret': R.burst(ev.x, ev.y, 26, '#c8b8a0', 200, 0.7, 4, 120); R.shake = Math.max(R.shake, 6); A.play('thud', 0.6); R.banner('Тайная комната!', '', '#c8f0ff', 2); break;
+        case 'secret': R.burst(ev.x, ev.y, 26, '#c8b8a0', 200, 0.7, 4, 120); R.shake = Math.max(R.shake, 6); A.play('thud', 0.6); R.banner(G.t('Тайная комната!'), '', '#c8f0ff', 2); break;
         case 'crack': R.burst(ev.x, ev.y, 6, '#a89880', 120, 0.4, 3, 150); A.play('thud', 1.8); break;
-        case 'wave': R.banner(`Волна ${ev.n} из ${ev.of}`, '', '#ff9a60', 1.6); A.play('roar'); break;
+        case 'wave': R.banner(G.t('Волна {n} из {of}', ev), '', '#ff9a60', 1.6); A.play('roar'); break;
         case 'heal': R.burst(ev.x, ev.y, 10, '#ff5070', 100, 0.5, 3); A.play('heal'); break;
         case 'item': {
           const it = G.ITEMS[ev.item];
@@ -100,49 +100,49 @@
         case 'charge': A.play('charge'); break;
         case 'roar': A.play('roar'); R.shake = Math.max(R.shake, 6); break;
         case 'warp': R.ring(ev.x, ev.y, '#c080ff', 80); R.burst(ev.x, ev.y, 24, '#c080ff', 200, 0.6, 3); A.play('warp'); break;
-        case 'boss': R.banner(ev.n, 'БОСС', '#ff6070', 3); A.play('roar'); R.bossMusic = true; A.startMusic('boss'); break;
-        case 'trap': R.banner('Путь вниз открыт', 'Спуститесь в люк', '#ffd36b', 2.5); break;
+        case 'boss': R.banner(G.t(ev.n), G.t('БОСС'), '#ff6070', 3); A.play('roar'); R.bossMusic = true; A.startMusic('boss'); break;
+        case 'trap': R.banner(G.t('Путь вниз открыт'), G.t('Спуститесь в люк'), '#ffd36b', 2.5); break;
         case 'floor': {
           R.floor = ev.f;
-          R.banner(`Этаж ${ev.f}`, G.theme(ev.f).name, '#efe0c0', 3);
+          R.banner(G.t('Этаж {f}', ev), G.theme(ev.f).name, '#efe0c0', 3);
           A.play('warp'); R.bossMusic = false; A.startMusic(((ev.f - 1) % 3) + 1);
           break;
         }
         case 'over': A.play('gameover'); A.stopMusic(); break;
-        case 'hub': R.banner('Лагерь культа', 'Встаньте все в круг портала, чтобы начать забег', '#c9a8ff', 3.2); R.bossMusic = false; A.startMusic('hub'); break;
-        case 'offering': R.banner(`Последователи принесли ${ev.n} костей`, 'Подношения у Святилища', '#efe0c0', 3); A.play('bone'); break;
+        case 'hub': R.banner(G.t('Лагерь культа'), G.t('Встаньте все в круг портала, чтобы начать забег'), '#c9a8ff', 3.2); R.bossMusic = false; A.startMusic('hub'); break;
+        case 'offering': R.banner(G.t('Последователи принесли {n} костей', ev), G.t('Подношения у Святилища'), '#efe0c0', 3); A.play('bone'); break;
         case 'upgrade': {
           const U = G.UPGRADES.find((u) => u.id === ev.id);
           R.ring(ev.x, ev.y, '#ffd36b', 110); R.burst(ev.x, ev.y - 20, 40, '#ffd36b', 220, 0.9, 3.5, 80);
           R.shake = Math.max(R.shake, 5); A.play('item');
-          R.banner(`${U.name} — ур. ${ev.lvl}`, U.id === 'library' ? 'Открыты: ' + G.TIER_NAMES(ev.lvl).join(', ') : U.desc, '#ffd36b', U.id === 'library' ? 4 : 2.6);
+          R.banner(G.t('{u} — ур. {l}', { u: U.name, l: ev.lvl }), U.id === 'library' ? G.t('Открыты: ') + G.TIER_NAMES(ev.lvl).join(', ') : U.desc, '#ffd36b', U.id === 'library' ? 4 : 2.6);
           break;
         }
         case 'job': {
           R.burst(ev.x, ev.y - 10, 12, '#ffd36b', 120, 0.5, 3); A.play('blip');
-          if (ev.s === R.mySlot) { const J = ev.job && G.JOBS[ev.job]; R.banner(J ? `${ev.n} — ${J.name}` : `${ev.n} отдыхает`, J ? J.desc : 'Работу можно назначить снова', '#efe0c0', 1.8); }
+          if (ev.s === R.mySlot) { const J = ev.job && G.JOBS[ev.job]; R.banner(J ? `${G.t(ev.n)} — ${J.name}` : G.t('{n} отдыхает', { n: G.t(ev.n) }), J ? J.desc : G.t('Работу можно назначить снова'), '#efe0c0', 1.8); }
           break;
         }
         case 'cls': {
           R.ring(ev.x, ev.y, '#c8e0ff', 70); A.play('warp');
-          if (ev.s === R.mySlot) { const C = G.CLASSES[ev.cl]; R.banner(`Облик: ${C.name}`, C.desc, '#c8e0ff', 2.2); }
+          if (ev.s === R.mySlot) { const C = G.CLASSES[ev.cl]; R.banner(G.t('Облик: {c}', { c: C.name }), C.desc, '#c8e0ff', 2.2); }
           break;
         }
         case 'deny': {
           A.play('thud');
-          const msg = { max: 'Уже максимальный уровень', coins: `Не хватает ${ev.need} монет`, hp: 'Слишком мало сердец для сделки', full: 'Здоровье и так полное', bones: `Не хватает ${ev.need} костей` }[ev.why] || ev.why;
+          const msg = G.t({ max: 'Уже максимальный уровень', coins: 'Не хватает {n} монет', hp: 'Слишком мало сердец для сделки', full: 'Здоровье и так полное', bones: 'Не хватает {n} костей' }[ev.why] || ev.why, { n: ev.need });
           if (ev.s === R.mySlot) R.banner(msg, '', '#ff8a8a', 1.4);
           break;
         }
         case 'special': {
           const S = { shop: ['Лавка', 'Монеты — на артефакты и сердца'], deal: ['Алтарь сделки', 'Артефакт за одно сердце навсегда'], challenge: ['Комната испытания', 'Переживите три волны — получите награду'], secret: ['Тайная комната', ''] }[ev.ty];
-          if (S && ev.ty !== 'secret') R.banner(S[0], S[1], ev.ty === 'deal' ? '#ff6070' : ev.ty === 'shop' ? '#ffd36b' : '#ff9a60', 2.4);
+          if (S && ev.ty !== 'secret') R.banner(G.t(S[0]), G.t(S[1]), ev.ty === 'deal' ? '#ff6070' : ev.ty === 'shop' ? '#ffd36b' : '#ff9a60', 2.4);
           break;
         }
-        case 'won': R.banner('Испытание пройдено!', 'Награда ждёт', '#8aff9a', 2.4); A.play('clear'); break;
-        case 'cageopen': R.banner('Клетка открыта!', 'Освободите пленника', '#efe0c0', 2); break;
+        case 'won': R.banner(G.t('Испытание пройдено!'), G.t('Награда ждёт'), '#8aff9a', 2.4); A.play('clear'); break;
+        case 'cageopen': R.banner(G.t('Клетка открыта!'), G.t('Освободите пленника'), '#efe0c0', 2); break;
         case 'rescue': R.ring(ev.x, ev.y, '#ffd36b', 80); R.burst(ev.x, ev.y, 30, '#f4f0ff', 180, 0.8, 3); A.play('revive');
-          R.banner(`${ev.n} вступает в культ!`, 'Последователь ждёт вас в лагере', '#efe0c0', 3); break;
+          R.banner(G.t('{n} вступает в культ!', { n: G.t(ev.n) }), G.t('Последователь ждёт вас в лагере'), '#efe0c0', 3); break;
         case 'win': A.play('win'); A.stopMusic(); break;
       }
     },
@@ -242,7 +242,7 @@
             G.Art.beam(c, p.x + Math.cos(p.a) * 18, p.y - 6 + Math.sin(p.a) * 14, p.a, p.bm[0], t, p.sl, p.ss ? p.ss[0] : 3.5);
             if (p.bm[1]) G.Art.beam(c, p.x - Math.cos(p.a) * 18, p.y - 6 - Math.sin(p.a) * 14, p.a + Math.PI, p.bm[1], t, p.sl, p.ss ? p.ss[0] : 3.5);
           }
-          if (p.of) { c.save(); c.globalAlpha = 0.35; G.Art.player(c, { ...p, mv: 0 }, t, false); c.restore(); G.Art.nameTag(c, p.x, p.y - 50, (p.nm || '') + ' — нет связи', G.PCOL[p.sl]); continue; }
+          if (p.of) { c.save(); c.globalAlpha = 0.35; G.Art.player(c, { ...p, mv: 0 }, t, false); c.restore(); G.Art.nameTag(c, p.x, p.y - 50, G.t('{n} — нет связи', { n: p.nm || '' }), G.PCOL[p.sl]); continue; }
           G.Art.player(c, p, t, view.showNames && p.id !== view.meId);
           if (p.ch > 0 && !p.dn) G.Art.chargeOrb(c, p.x + Math.cos(p.a) * 22, p.y - 8 + Math.sin(p.a) * 16, p.ch, t, p.sl);
           if (p.mo && !p.dn) for (let i = 0; i < p.mo; i++) {
@@ -351,7 +351,7 @@
         c.strokeStyle = col.main; c.lineWidth = isMe ? 2.5 : 1.5; c.stroke();
         c.font = 'bold 14px "Trebuchet MS", sans-serif'; c.textAlign = 'left';
         c.fillStyle = col.light;
-        c.fillText((p.nm || col.name).slice(0, 14) + (isMe ? ' (вы)' : ''), x + 2, y + 12);
+        c.fillText((p.nm || col.name).slice(0, 14) + (isMe ? G.t(' (вы)') : ''), x + 2, y + 12);
         // сердца
         const hearts = Math.ceil(p.mh / 2);
         for (let h = 0; h < hearts; h++) {
@@ -370,22 +370,22 @@
         // предметы
         const its = isMe && G.Settings.data.showItems ? [] : p.it || [];
         for (let j = 0; j < Math.min(its.length, 6); j++) G.Art.itemIcon(c, its[its.length - 1 - j], x + 160 - j * 20, y + 48, 0.45, t);
-        if (p.dn) { c.fillStyle = '#ff6070'; c.font = 'bold 12px "Trebuchet MS"'; c.fillText('пал', x + 130, y + 12); }
+        if (p.dn) { c.fillStyle = '#ff6070'; c.font = 'bold 12px "Trebuchet MS"'; c.fillText(G.t('пал'), x + 130, y + 12); }
       });
       // этаж
       c.font = '13px "Trebuchet MS", sans-serif'; c.fillStyle = 'rgba(239,224,192,0.75)'; c.textAlign = 'left';
       if (snap.sc === 'hub') {
-        c.fillText(`Лагерь культа · ${G.Settings.k('use')} — постройки, работа для последователей, облик у зеркала`, 22, 90);
+        c.fillText(G.t('Лагерь культа · {k} — постройки, работа для последователей, облик у зеркала', { k: G.Settings.k('use') }), 22, 90);
         const x = G.VW - 20;
         c.textAlign = 'right'; c.font = 'bold 22px "Trebuchet MS", sans-serif'; c.fillStyle = '#efe0c0';
         c.fillText(snap.bank, x - 34, 42);
         c.save(); c.translate(x - 14, 34); c.rotate(-0.4); G.Art.boneShape(c, 0, 0, 0.8); c.restore();
         c.font = '13px "Trebuchet MS", sans-serif'; c.fillStyle = '#b9a6c4';
-        c.fillText('кости культа', x, 60);
-        c.fillText(`последователей: ${snap.nf} / ${G.MAX_FOLLOWERS}`, x, 78);
+        c.fillText(G.t('кости культа'), x, 60);
+        c.fillText(G.t('последователей: {n} / {m}', { n: snap.nf, m: G.MAX_FOLLOWERS }), x, 78);
         c.textAlign = 'left';
       } else {
-        c.fillText(`Этаж ${lv.floor} · ${G.theme(lv.floor).name}`, 22, 90);
+        c.fillText(G.t('Этаж {f} · {t}', { f: lv.floor, t: G.theme(lv.floor).name }), 22, 90);
         R.minimap(lv, t);
       }
 
@@ -428,17 +428,17 @@
         c.fillStyle = 'rgba(5,2,8,0.7)'; c.fillRect(0, 0, G.VW, G.VH);
         c.font = 'bold 56px "Trebuchet MS", sans-serif'; c.textAlign = 'center';
         c.lineWidth = 8; c.strokeStyle = G.OUT;
-        const txt = snap.st === 'win' ? 'ПОБЕДА!' : 'ВСЕ ПАЛИ';
+        const txt = G.t(snap.st === 'win' ? 'ПОБЕДА!' : 'ВСЕ ПАЛИ');
         c.strokeText(txt, G.VW / 2, G.VH / 2 - 20);
         c.fillStyle = snap.st === 'win' ? '#ffd36b' : '#ff6070'; c.fillText(txt, G.VW / 2, G.VH / 2 - 20);
         c.font = '20px "Trebuchet MS", sans-serif'; c.fillStyle = '#efe0c0';
-        c.fillText(snap.st === 'win' ? 'Пастырь Свечей повержен. Культ свободен!' : `Дошли до этажа ${snap.f}`, G.VW / 2, G.VH / 2 + 20);
+        c.fillText(snap.st === 'win' ? G.t('Пастырь Свечей повержен. Культ свободен!') : G.t('Дошли до этажа {f}', snap), G.VW / 2, G.VH / 2 + 20);
         if (snap.rw) {
           c.fillStyle = '#ffd36b';
-          c.fillText(`Собрано костей: ${snap.rw.collected}` + (snap.rw.bonus ? `  ·  бонус за глубину: +${snap.rw.bonus}` : ''), G.VW / 2, G.VH / 2 + 52);
+          c.fillText(G.t('Собрано костей: {n}', { n: snap.rw.collected }) + (snap.rw.bonus ? G.t('  ·  бонус за глубину: +{n}', { n: snap.rw.bonus }) : ''), G.VW / 2, G.VH / 2 + 52);
           c.fillStyle = '#efe0c0';
         }
-        c.fillText(view.isHost ? 'Enter — вернуться в лагерь' : 'Ждём, пока хост вернёт всех в лагерь…', G.VW / 2, G.VH / 2 + 92);
+        c.fillText(G.t(view.isHost ? 'Enter — вернуться в лагерь' : 'Ждём, пока хост вернёт всех в лагерь…'), G.VW / 2, G.VH / 2 + 92);
       }
     },
 
@@ -461,7 +461,7 @@
       if (nf) {
         const J = nf[7] && G.JOBS[nf[7]];
         const built = G.UPGRADES.some((U) => ((lv.up || {})[U.id] || 0) > 0);
-        box(nf[1], nf[2], nf[2] < 200, [nf[5] + (J ? ` — ${J.name}` : ' — отдыхает'), J ? J.desc : 'Можно поставить работать при постройке', built ? `${K} — сменить работу` : 'Сначала постройте что-нибудь'],
+        box(nf[1], nf[2], nf[2] < 200, [G.t(nf[5]) + (J ? ` — ${J.name}` : G.t(' — отдыхает')), J ? J.desc : G.t('Можно поставить работать при постройке'), built ? G.t('{k} — сменить работу', { k: K }) : G.t('Сначала постройте что-нибудь')],
           ['#ffd36b', '#d8c8e0', built ? '#8aff9a' : '#9a88a6']);
         c.restore(); return;
       }
@@ -472,7 +472,7 @@
         const C = G.CLASSES[mine.cl || 0];
         const sv = { best: snap.bst || 0, followers: { length: snap.nf || 0 } };
         const locked = G.CLASSES.filter((k) => !k.ok(sv)).map((k) => `${k.name}: ${k.need}`);
-        box(mx, (M.ty + M.h) * T, true, [`Зеркало обликов · сейчас: ${C.name}`, C.desc, `${K} — сменить облик`, ...locked.map((l) => 'Закрыто · ' + l)],
+        box(mx, (M.ty + M.h) * T, true, [G.t('Зеркало обликов · сейчас: {c}', { c: C.name }), C.desc, G.t('{k} — сменить облик', { k: K }), ...locked.map((l) => G.t('Закрыто · ') + l)],
           ['#c8e0ff', '#d8c8e0', '#8aff9a', '#9a88a6', '#9a88a6']);
         c.restore(); return;
       }
@@ -483,7 +483,7 @@
         const maxed = lvl >= U.cost.length;
         const cost = maxed ? 0 : U.cost[lvl];
         const can = !maxed && snap.bank >= cost;
-        const lines = [`${U.name}  (ур. ${lvl}/${U.cost.length})`, U.desc, maxed ? 'Максимальный уровень' : `${G.Settings.k("use")} — ${lvl ? 'улучшить' : 'построить'} за ${cost} костей`];
+        const lines = [G.t('{u}  (ур. {l}/{m})', { u: U.name, l: lvl, m: U.cost.length }), U.desc, maxed ? G.t('Максимальный уровень') : G.t(lvl ? '{k} — улучшить за {c} костей' : '{k} — построить за {c} костей', { k: G.Settings.k('use'), c: cost })];
         c.font = 'bold 15px "Trebuchet MS", sans-serif';
         const w = Math.max(...lines.map((l) => c.measureText(l).width)) + 24;
         let bx = G.clamp(cx - w / 2, 4, RW - w - 4), by = U.ty < 5 ? (U.ty + U.h) * T + 22 : U.ty * T - 96;
@@ -499,7 +499,7 @@
       const n = snap.p.length;
       const pin = snap.pin || 0;
       if (G.dist(me.x, me.y, G.PORTAL.x, G.PORTAL.y) < 160 || pin > 0) {
-        const txt = pin >= n ? `Спуск в подземелье… ${Math.ceil((1 - (snap.pt || 0)) * 2.5)}` : n > 1 ? `В круге ${pin} из ${n} — нужны все` : 'Встаньте в круг, чтобы начать забег';
+        const txt = pin >= n ? G.t('Спуск в подземелье… {s}', { s: Math.ceil((1 - (snap.pt || 0)) * 2.5) }) : n > 1 ? G.t('В круге {p} из {n} — нужны все', { p: pin, n }) : G.t('Встаньте в круг, чтобы начать забег');
         c.font = 'bold 15px "Trebuchet MS", sans-serif'; c.textAlign = 'center';
         c.lineWidth = 4; c.strokeStyle = 'rgba(10,4,14,0.9)'; c.strokeText(txt, G.PORTAL.x, G.PORTAL.y + 58);
         c.fillStyle = '#d8b8ff'; c.fillText(txt, G.PORTAL.x, G.PORTAL.y + 58);

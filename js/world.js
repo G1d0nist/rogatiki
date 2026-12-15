@@ -69,8 +69,8 @@
   G.Save = {
     KEY: 'rogatiki.save.v1',
     blank() { return { bones: 0, up: {}, followers: [], runs: 0, best: 0, wins: 0 }; },
-    load() { try { return Object.assign(this.blank(), JSON.parse(localStorage.getItem(this.KEY)) || {}); } catch (e) { return this.blank(); } },
-    write(s) { try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {} },
+    load() { try { return Object.assign(this.blank(), JSON.parse(G.Store.getItem(this.KEY)) || {}); } catch (e) { return this.blank(); } },
+    write(s) { try { G.Store.setItem(this.KEY, JSON.stringify(s)); } catch (e) {} },
   };
 
   // ---------- Постройки лагеря ----------

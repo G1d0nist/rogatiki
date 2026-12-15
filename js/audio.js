@@ -10,7 +10,7 @@
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       A.ctx = new AC();
-      A.master = A.ctx.createGain(); A.master.gain.value = 0.55; A.master.connect(A.ctx.destination);
+      A.master = A.ctx.createGain(); A.master.connect(A.ctx.destination); A.applyMute();
       A.sfxGain = A.ctx.createGain(); A.sfxGain.gain.value = 0.8; A.sfxGain.connect(A.master);
       A.musGain = A.ctx.createGain(); A.musGain.gain.value = 0.32; A.musGain.connect(A.master);
       const len = A.ctx.sampleRate * 1;
@@ -26,7 +26,10 @@
       A.musGain.gain.value = 0.32 * mus;
     },
     resume() { A.init(); if (A.ctx && A.ctx.state === 'suspended') A.ctx.resume(); },
-    toggleMute() { A.muted = !A.muted; if (A.master) A.master.gain.value = A.muted ? 0 : 0.55; return A.muted; },
+    toggleMute() { A.muted = !A.muted; A.applyMute(); return A.muted; },
+    // Тишина, если выключено в игре, на сайте площадки или идёт реклама
+    applyMute() { if (A.master) A.master.gain.value = A.isSilent() ? 0 : 0.55; },
+    isSilent() { return A.muted || !!(G.Platform && G.Platform.silent()); },
 
     tone(type, f0, f1, dur, vol, when = 0, dest) {
       const c = A.ctx, t = c.currentTime + when;
@@ -52,7 +55,7 @@
 
     // Не даём одному звуку играть слишком часто
     play(name, pitch = 1) {
-      if (!A.ctx || A.muted) return;
+      if (!A.ctx || A.isSilent()) return;
       const now = A.ctx.currentTime;
       const minGap = { shoot: 0.045, hit: 0.03, epop: 0.05, pop: 0.04, eshoot: 0.06 }[name] || 0.02;
       if (A.lastPlay[name] && now - A.lastPlay[name] < minGap) return;

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -65,68 +65,69 @@
 <div id="overlay">
   <!-- Главное меню -->
   <div class="screen" id="menu">
-    <h1>РОГАТИКИ</h1>
-    <div class="sub">кооперативный рогалик в мрачном подземелье</div>
-    <label for="nameInput">Ваше имя</label>
-    <input id="nameInput" maxlength="14" placeholder="Рогатик">
+    <h1 data-i18n>РОГАТИКИ</h1>
+    <div class="sub" data-i18n>кооперативный рогалик в мрачном подземелье</div>
+    <label for="nameInput" data-i18n>Ваше имя</label>
+    <input id="nameInput" maxlength="14" placeholder="Рогатик" data-i18n-ph>
     <div class="col">
-      <button class="gold" id="btnSolo">Играть одному</button>
-      <button class="primary" id="btnHost">Создать комнату для друзей</button>
+      <button class="gold" id="btnSolo" data-i18n>Играть одному</button>
+      <button class="primary" id="btnHost" data-i18n>Создать комнату для друзей</button>
     </div>
-    <label for="codeInput">Код комнаты друга</label>
+    <label for="codeInput" data-i18n>Код комнаты друга</label>
     <div class="row" style="margin-top:0">
       <input id="codeInput" maxlength="6" placeholder="ABCDE" style="text-transform:uppercase; letter-spacing:4px; flex:2">
-      <button id="btnJoin">Войти</button>
+      <button id="btnJoin" data-i18n>Войти</button>
     </div>
-    <label>Сеть</label>
-    <div class="seg"><button id="tOnline">Интернет</button><button id="tLocal">Тест на этом ПК</button></div>
+    <label data-i18n>Сеть</label>
+    <div class="seg"><button id="tOnline" data-i18n>Интернет</button><button id="tLocal" data-i18n>Тест на этом ПК</button></div>
     <div class="hint" id="transportHint"></div>
     <div id="menuStatus"></div>
-    <button id="btnSettings" style="width:100%;margin-top:4px">Настройки</button>
+    <button id="btnSettings" style="width:100%;margin-top:4px" data-i18n>Настройки</button>
+    <div class="seg" id="langSeg" style="margin-top:10px"></div>
     <div class="help" id="menuHelp"></div>
   </div>
 
   <!-- Лобби -->
   <div class="screen hidden" id="lobby">
-    <div class="sub" style="margin:0">Код комнаты — продиктуйте друзьям:</div>
+    <div class="sub" style="margin:0" data-i18n>Код комнаты — продиктуйте друзьям:</div>
     <div id="lobbyCode">—</div>
-    <button id="btnCopy" style="font-size:13px;padding:5px 12px">Скопировать код</button>
+    <button id="btnCopy" style="font-size:13px;padding:5px 12px" data-i18n>Скопировать код</button>
     <div class="hint" id="lobbyMode"></div>
     <ul id="lobbyList"></ul>
-    <div id="lobbyWait" class="hidden">Ждём, пока хост начнёт игру…</div>
+    <div id="lobbyWait" class="hidden" data-i18n>Ждём, пока хост начнёт игру…</div>
     <div class="row">
-      <button id="btnLeave">Выйти</button>
-      <button class="primary" id="btnStart">Начать забег</button>
+      <button id="btnLeave" data-i18n>Выйти</button>
+      <button class="primary" id="btnStart" data-i18n>Начать забег</button>
     </div>
   </div>
 
   <!-- Настройки -->
   <div class="screen hidden wide" id="settings">
-    <h1 style="font-size:34px;text-align:center">Настройки</h1>
-    <h3>Интерфейс</h3>
+    <h1 style="font-size:34px;text-align:center" data-i18n>Настройки</h1>
+    <h3 data-i18n>Интерфейс</h3>
     <div id="setToggles" class="toggles"></div>
-    <h3>Звук</h3>
-    <div class="slider"><span>Эффекты</span><input type="range" id="volSfx" min="0" max="100"><b id="volSfxV"></b></div>
-    <div class="slider"><span>Музыка</span><input type="range" id="volMus" min="0" max="100"><b id="volMusV"></b></div>
-    <h3>Управление</h3>
-    <div class="hint" style="margin:0 0 8px">Нажмите на клавишу действия и затем новую клавишу. Esc — отмена.</div>
+    <h3 data-i18n>Звук</h3>
+    <div class="slider"><span data-i18n>Эффекты</span><input type="range" id="volSfx" min="0" max="100"><b id="volSfxV"></b></div>
+    <div class="slider"><span data-i18n>Музыка</span><input type="range" id="volMus" min="0" max="100"><b id="volMusV"></b></div>
+    <h3 data-i18n>Управление</h3>
+    <div class="hint" style="margin:0 0 8px" data-i18n>Нажмите на клавишу действия и затем новую клавишу. Esc — отмена.</div>
     <div id="setKeys" class="keys"></div>
-    <div class="hint">Мышь: ЛКМ — стрелять, ПКМ — перекат (всегда). Геймпад: левый стик — ходить, правый — стрелять, A / LB — перекат, X / Y — взаимодействие.</div>
+    <div class="hint" data-i18n>Мышь: ЛКМ — стрелять, ПКМ — перекат (всегда). Геймпад: левый стик — ходить, правый — стрелять, A / LB — перекат, X / Y — взаимодействие.</div>
     <div class="row">
-      <button id="btnResetKeys">Сбросить управление</button>
-      <button class="gold" id="btnSetBack">Готово</button>
+      <button id="btnResetKeys" data-i18n>Сбросить управление</button>
+      <button class="gold" id="btnSetBack" data-i18n>Готово</button>
     </div>
   </div>
 
   <!-- Пауза -->
   <div class="screen hidden" id="pause">
-    <h1 style="font-size:36px">Пауза</h1>
+    <h1 style="font-size:36px" data-i18n>Пауза</h1>
     <div class="sub" id="pauseNote"></div>
     <div class="col">
-      <button class="gold" id="btnResume">Продолжить</button>
-      <button id="btnToLobby">Вернуться в лобби</button>
-      <button id="btnPauseSettings">Настройки</button>
-      <button id="btnQuit">Выйти в главное меню</button>
+      <button class="gold" id="btnResume" data-i18n>Продолжить</button>
+      <button id="btnToLobby" data-i18n>Вернуться в лобби</button>
+      <button id="btnPauseSettings" data-i18n>Настройки</button>
+      <button id="btnQuit" data-i18n>Выйти в главное меню</button>
     </div>
   </div>
 </div>
@@ -135,6 +136,8 @@
 <!-- PeerJS: WebRTC-соединения между игроками (только для онлайн-режима) -->
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="js/util.js"></script>
+<script src="js/platform.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/input.js"></script>
 <script src="js/audio.js"></script>
@@ -147,6 +150,7 @@
 <script src="js/world.js"></script>
 <script src="js/render.js"></script>
 <script src="js/hud.js"></script>
+<script src="js/tutorial.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

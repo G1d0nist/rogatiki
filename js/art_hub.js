@@ -269,7 +269,7 @@
     c.strokeStyle = '#b0283a'; c.lineWidth = 3; c.beginPath(); c.arc(0, 1, 9, 0.5, Math.PI - 0.5); c.stroke();
     c.restore();
     if (showName && f.name) {
-      c.globalAlpha = 0.75; Art.nameTag(c, f.x, f.y - 30, f.name, { light: '#efe0c0' }); c.globalAlpha = 1;
+      c.globalAlpha = 0.75; Art.nameTag(c, f.x, f.y - 30, G.t(f.name), { light: '#efe0c0' }); c.globalAlpha = 1;
     }
   };
 
@@ -293,7 +293,7 @@
       c.fillStyle = '#c0392b'; c.font = 'bold 16px "Trebuchet MS"'; c.textAlign = 'center'; c.fillText('!', x, y - 45 + b);
     } else {
       c.fillStyle = 'rgba(255,246,220,0.8)'; c.font = 'bold 12px "Trebuchet MS"'; c.textAlign = 'center';
-      if (Math.sin(t * 1.3) > 0.6) c.fillText('Спасите!', x, y - 40);
+      if (Math.sin(t * 1.3) > 0.6) c.fillText(G.t('Спасите!'), x, y - 40);
     }
   };
 })(window.G);

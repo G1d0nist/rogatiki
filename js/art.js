@@ -109,8 +109,8 @@
     if (lv.room.type === 'start') {
       c.save(); c.globalAlpha = 0.35; c.fillStyle = '#efe0c0'; c.font = 'bold 26px "Trebuchet MS", sans-serif'; c.textAlign = 'center';
       const S = G.Settings;
-      c.fillText(`${S.k('up')}${S.k('left')}${S.k('down')}${S.k('right')} — ходить · мышь / ${S.k('shootUp')}${S.k('shootLeft')}${S.k('shootDown')}${S.k('shootRight')} — стрелять`, W / 2, H / 2 + 70);
-      c.fillText(`${S.k('roll')} / ПКМ — перекат`, W / 2, H / 2 + 104);
+      c.fillText(`${S.k('up')}${S.k('left')}${S.k('down')}${S.k('right')} — ` + G.t('ходить · мышь / {s} — стрелять', { s: `${S.k('shootUp')}${S.k('shootLeft')}${S.k('shootDown')}${S.k('shootRight')}` }), W / 2, H / 2 + 70);
+      c.fillText(G.t('{k} / ПКМ — перекат', { k: S.k('roll') }), W / 2, H / 2 + 104);
       c.restore();
     }
 

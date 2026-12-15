@@ -51,7 +51,7 @@
       G.Art.itemIcon(c, 'vamp', x + 17, ry + 12, 0.5, t);
       c.textAlign = 'left'; c.font = 'bold 13px "Trebuchet MS", sans-serif'; c.fillStyle = '#ff8090';
       c.fillText(`${vk} / 15`, x + 34, ry + 11);
-      c.font = '10.5px "Trebuchet MS", sans-serif'; c.fillStyle = '#9a88a6'; c.fillText('убийств до лечения', x + 34, ry + 24);
+      c.font = '10.5px "Trebuchet MS", sans-serif'; c.fillStyle = '#9a88a6'; c.fillText(G.t('убийств до лечения'), x + 34, ry + 24);
     }
     STATS.forEach((S, i) => {
       const ry = y + 8 + i * rh;
@@ -60,7 +60,7 @@
       c.font = 'bold 16px "Trebuchet MS", sans-serif'; c.fillStyle = '#f4e9d6';
       c.fillText(S.fmt(ss[i]), x + 34, ry + 17);
       c.font = '10.5px "Trebuchet MS", sans-serif'; c.fillStyle = '#9a88a6';
-      c.fillText(S.label, x + 34, ry + 30);
+      c.fillText(G.t(S.label), x + 34, ry + 30);
       const dl = R.statDelta[i];
       if (dl && t - dl.t < 3.2) {
         const a = Math.min(1, (3.2 - (t - dl.t)) * 1.5);
@@ -82,17 +82,17 @@
     if (R.infoKey !== key) { R.infoKey = key; R.infoT = t; }
     let entries = [], title = '';
     const prices = {};
-    if (R.lastPick && t - R.lastPick.t < 4) { entries = [R.lastPick.item]; title = 'Получено'; }
+    if (R.lastPick && t - R.lastPick.t < 4) { entries = [R.lastPick.item]; title = G.t('Получено'); }
     else {
       const peds = lv.room.pedestals.filter((p) => !p.taken && p.item);
-      for (const p of peds) if (p.price) prices[p.item] = p.cur === 'hp' ? `Цена: ${p.price / 2} сердце навсегда` : `Цена: ${p.price} монет`;
+      for (const p of peds) if (p.price) prices[p.item] = p.cur === 'hp' ? G.t('Цена: {n} сердце навсегда', { n: p.price / 2 }) : G.t('Цена: {n} монет', { n: p.price });
       entries = peds.map((p) => p.item);
-      title = entries.length > 1 ? 'Артефакты в комнате' : 'Артефакт в комнате';
+      title = G.t(entries.length > 1 ? 'Артефакты в комнате' : 'Артефакт в комнате');
     }
     if (!entries.length) return;
     entries = entries.slice(0, 3);
     const c = R.c, x = 146, w = 262;
-    const fresh = title === 'Получено' || t - R.infoT < 6;
+    const fresh = title === G.t('Получено') || t - R.infoT < 6;
     const alpha = fresh ? 1 : 0.6;
     c.save(); c.globalAlpha = alpha;
     c.font = '12.5px "Trebuchet MS", sans-serif';
@@ -111,7 +111,7 @@
       c.fillText(b.it.name, x + 60, yy + 15);
       const tw = c.measureText(b.it.name).width;
       c.font = 'bold 9.5px "Trebuchet MS", sans-serif'; c.fillStyle = b.it.shot ? '#9a70e0' : '#b8902a';
-      if (tw < w - 140) c.fillText(b.it.shot === 2 ? 'ОСОБОЕ' : b.it.shot ? 'ВЫСТРЕЛЫ' : 'ХАРАКТЕРИСТИКИ', x + 66 + tw, yy + 14);
+      if (tw < w - 140) c.fillText(G.t(b.it.shot === 2 ? 'ОСОБОЕ' : b.it.shot ? 'ВЫСТРЕЛЫ' : 'ХАРАКТЕРИСТИКИ'), x + 66 + tw, yy + 14);
       c.font = '12.5px "Trebuchet MS", sans-serif'; c.fillStyle = '#e0d4e8';
       b.lines.forEach((l, i) => c.fillText(l, x + 60, yy + 32 + i * 15));
       yy += bh;

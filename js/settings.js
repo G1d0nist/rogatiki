@@ -21,12 +21,12 @@
     data: null,
     load() {
       let d = {};
-      try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+      try { d = JSON.parse(G.Store.getItem(KEY)) || {}; } catch (e) {}
       S.data = Object.assign({}, DEF, d);
       S.data.keys = Object.assign({}, DEF_KEYS, d.keys || {});
     },
     save() {
-      try { localStorage.setItem(KEY, JSON.stringify(S.data)); } catch (e) {}
+      try { G.Store.setItem(KEY, JSON.stringify(S.data)); } catch (e) {}
       S.apply();
     },
     apply() { if (G.Audio && G.Audio.setVolumes) G.Audio.setVolumes(S.data.sfx / 100, S.data.music / 100); },
@@ -48,7 +48,7 @@
         CapsLock: 'Caps', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']',
         Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\',
       };
-      if (map[code]) return map[code];
+      if (map[code]) return G.t ? G.t(map[code]) : map[code];
       if (code.startsWith('Key')) return code.slice(3);
       if (code.startsWith('Digit')) return code.slice(5);
       if (code.startsWith('Numpad')) return 'Num ' + code.slice(6);

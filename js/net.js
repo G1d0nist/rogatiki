@@ -44,12 +44,12 @@
         setTimeout(() => h.onReady(), 0);
         return;
       }
-      if (!window.Peer) { h.onError('Не загрузилась сетевая библиотека PeerJS (нужен интернет).'); return; }
+      if (!window.Peer) { h.onError(G.t('Не загрузилась сетевая библиотека PeerJS (нужен интернет).')); return; }
       const peer = Net.peer = new Peer(PREFIX + code, { debug: 1 });
       peer.on('open', () => h.onReady());
       peer.on('error', (err) => {
-        if (err.type === 'unavailable-id') h.onError('Комната с таким кодом уже существует.');
-        else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') h.onError('Нет связи с сервером соединений: ' + err.type);
+        if (err.type === 'unavailable-id') h.onError(G.t('Комната с таким кодом уже существует.'));
+        else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') h.onError(G.t('Нет связи с сервером соединений: {e}', { e: err.type }));
         else console.warn('peer error', err.type, err);
       });
       peer.on('connection', (dc) => {
@@ -84,10 +84,10 @@
         };
         bc.postMessage({ from: myId, to: 'host', ping: true });
         addEventListener('beforeunload', () => bc.postMessage({ from: myId, to: 'host', bye: true }));
-        setTimeout(() => { if (!ok) h.onError('Комната не найдена (откройте хост в другой вкладке этого же браузера).'); }, 1500);
+        setTimeout(() => { if (!ok) h.onError(G.t('Комната не найдена (откройте хост в другой вкладке этого же браузера).')); }, 1500);
         return;
       }
-      if (!window.Peer) { h.onError('Не загрузилась сетевая библиотека PeerJS (нужен интернет).'); return; }
+      if (!window.Peer) { h.onError(G.t('Не загрузилась сетевая библиотека PeerJS (нужен интернет).')); return; }
       const peer = Net.peer = new Peer({ debug: 1 });
       let opened = false;
       peer.on('open', () => {
@@ -97,11 +97,11 @@
         dc.on('data', (d) => c._recv(d));
         dc.on('close', () => c._closed());
         dc.on('error', () => c._closed());
-        setTimeout(() => { if (!opened) h.onError('Не удалось подключиться. Проверьте код комнаты.'); }, 12000);
+        setTimeout(() => { if (!opened) h.onError(G.t('Не удалось подключиться. Проверьте код комнаты.')); }, 12000);
       });
       peer.on('error', (err) => {
-        if (err.type === 'peer-unavailable') h.onError('Комната не найдена. Проверьте код.');
-        else if (!opened) h.onError('Ошибка сети: ' + err.type);
+        if (err.type === 'peer-unavailable') h.onError(G.t('Комната не найдена. Проверьте код.'));
+        else if (!opened) h.onError(G.t('Ошибка сети: {e}', { e: err.type }));
       });
     },
 
