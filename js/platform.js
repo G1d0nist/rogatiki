@@ -95,5 +95,39 @@
     },
 
     happytime() { if (P.sdk) try { P.sdk.game.happytime(); } catch (e) {} },
+
+    // ---------- Мультиплеер CrazyGames ----------
+    user: null,        // ник игрока на CrazyGames (null — не вошёл или не CrazyGames)
+    instant: false,    // пришли со страницы мультиплеера — сразу создать комнату
+    inviteRoom: null,  // код комнаты из ссылки-приглашения
+    async initMulti() {
+      if (!P.sdk) return;
+      const g = P.sdk.game;
+      try { P.instant = !!(g.isInstantMultiplayer || g.isInstantJoin); } catch (e) {}
+      try { P.inviteRoom = (g.getInviteParam && g.getInviteParam('room')) || (g.inviteParams && g.inviteParams.room) || null; } catch (e) {}
+      try { const u = await P.sdk.user.getUser(); if (u && u.username) P.user = u.username; } catch (e) {}
+    },
+    // Игрок в комнате code; joinable — можно ли к нему присоединиться
+    room(code, joinable) {
+      if (!P.sdk || !code) return;
+      const g = P.sdk.game, params = { room: code };
+      try {
+        if (g.updateRoom) g.updateRoom({ roomId: code, isJoinable: !!joinable, inviteParams: params });
+        else if (joinable) g.showInviteButton(params); else g.hideInviteButton();
+      } catch (e) {}
+    },
+    leftRoom() {
+      if (!P.sdk) return;
+      try { if (P.sdk.game.leftRoom) P.sdk.game.leftRoom(); else P.sdk.game.hideInviteButton(); } catch (e) {}
+    },
+    inviteLink(code) {
+      if (!P.sdk || !code) return null;
+      try { return P.sdk.game.inviteLink({ room: code }); } catch (e) { return null; }
+    },
+    // Игрок уже в игре и принял приглашение друга
+    onJoinRoom(fn) {
+      if (!P.sdk) return;
+      try { P.sdk.game.addJoinRoomListener((p) => { if (p && p.room) fn(String(p.room)); }); } catch (e) {}
+    },
   };
 })(window.G);

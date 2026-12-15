@@ -37,6 +37,7 @@
 
   function renderLobby() {
     $('lobbyCode').textContent = App.role === 'solo' ? '—' : App.code;
+    $('btnCopy').textContent = G.t(G.Platform.inviteLink(App.code) ? 'Скопировать ссылку-приглашение' : 'Скопировать код');
     $('lobbyMode').textContent = G.t(App.transport === 'local' ? 'Тест на этом компьютере (вкладки браузера)' : 'Онлайн (через интернет)');
     const ul = $('lobbyList'); ul.innerHTML = '';
     for (let s = 0; s < G.MAX_PLAYERS; s++) {
@@ -61,7 +62,9 @@
   const GHOST_MS = 90000;
 
   function getName() {
-    let n = $('nameInput').value.trim().slice(0, 14);
+    // на CrazyGames — ник с сайта, чтобы друзья узнавали друг друга
+    if (G.Platform.user) return G.Platform.user;
+    let n = $('nameInput').value.trim().slice(0, 20);
     if (!n) n = G.t('Рогатик') + '-' + Math.floor(Math.random() * 90 + 10);
     G.Store.setItem('rogatiki.name', n);
     return n;
@@ -80,7 +83,7 @@
     App.code = G.genCode();
     setStatus(G.t('Создаём комнату…'));
     G.Net.host(App.code, App.transport, {
-      onReady() { setStatus(''); App.mode = 'lobby'; renderLobby(); show('lobby'); },
+      onReady() { setStatus(''); App.mode = 'lobby'; renderLobby(); show('lobby'); syncRoom(); },
       onError(msg) { setStatus(msg); G.Net.shutdown(); },
       onConn(conn) {
         conn.seen = Date.now();
@@ -130,7 +133,7 @@
       }
       const slot = freeSlot();
       if (slot < 0) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 200); return; }
-      const name = String(m.name || G.t('Гость')).slice(0, 14);
+      const name = String(m.name || G.t('Гость')).slice(0, 20);
       App.conns.set(conn.id, conn);
       App.lobby.push({ id: conn.id, name, slot, tok: m.tok });
       conn.send({ t: 'welcome', id: conn.id, slot });
@@ -150,7 +153,13 @@
   }
 
   function broadcast(o) { for (const c of App.conns.values()) c.send(o); }
-  function broadcastLobby() { broadcast({ t: 'lobby', players: App.lobby.map((p) => ({ id: p.id, name: p.name, slot: p.slot, off: p.off || 0 })) }); }
+  function broadcastLobby() { broadcast({ t: 'lobby', players: App.lobby.map((p) => ({ id: p.id, name: p.name, slot: p.slot, off: p.off || 0 })) }); syncRoom(); }
+  // Сообщаем CrazyGames, в какой мы комнате и есть ли в ней места (кнопка «Пригласить» на сайте)
+  function syncRoom() {
+    if (App.role !== 'host' && App.role !== 'client') return;
+    if (App.transport !== 'online') return;
+    G.Platform.room(App.code, App.lobby.length < G.MAX_PLAYERS);
+  }
 
   // Пульс связи: раз в 2 с. Молчание дольше 10 с — соединение считается оборванным
   setInterval(() => {
@@ -268,7 +277,7 @@
         App.mode = 'lobby'; renderLobby(); show('lobby');
         break;
       case 'full': setStatus(G.t('Комната заполнена (максимум 4 игрока).')); break;
-      case 'lobby': App.lobby = m.players; if (App.mode === 'lobby') renderLobby(); break;
+      case 'lobby': App.lobby = m.players; if (App.mode === 'lobby') renderLobby(); syncRoom(); break;
       case 'start': beginPlay(); break;
       case 'lv': onLevel(m); break;
       case 's': onSnap(m); break;
@@ -320,6 +329,7 @@
     App.reconnecting = false; App.attempt = (App.attempt || 0) + 1;
     if (App.role === 'client' && App.conn) { const c = App.conn; App.conn = null; c.send({ t: 'leave' }); c.close(); }
     G.Net.shutdown();
+    if (App.role === 'host' || App.role === 'client') G.Platform.leftRoom();
     App.role = null; App.mode = 'menu'; App.world = null; App.conn = null; App.conns.clear();
     App.lv = null; App.snap = null;
     G.Audio.stopMusic();
@@ -464,6 +474,8 @@
     startWorkerTimer();
 
     $('nameInput').value = G.Store.getItem('rogatiki.name') || '';
+    await G.Platform.initMulti();
+    if (G.Platform.user) { $('nameInput').value = G.Platform.user; $('nameInput').disabled = true; }
     for (const el of document.querySelectorAll('input')) {
       el.addEventListener('focus', () => { G.Input.typing = true; });
       el.addEventListener('blur', () => { G.Input.typing = false; });
@@ -505,7 +517,10 @@
     $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(); });
     $('btnStart').onclick = () => { if (App.role === 'host') startGame(); };
     $('btnLeave').onclick = () => backToMenu();
-    $('btnCopy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(App.code).then(() => toast(G.t('Код скопирован'))); };
+    $('btnCopy').onclick = () => {
+      const link = G.Platform.inviteLink(App.code);
+      navigator.clipboard && navigator.clipboard.writeText(link || App.code).then(() => toast(G.t(link ? 'Ссылка скопирована — отправьте её другу' : 'Код скопирован')));
+    };
     $('btnResume').onclick = () => { App.paused = false; show(null); };
     $('btnToLobby').onclick = () => { App.paused = false; returnToLobby(); };
     $('btnQuit').onclick = () => { App.paused = false; backToMenu(); };
@@ -536,6 +551,15 @@
 
     show('menu');
     G.Platform.loadingDone();
+    // CrazyGames: вход по приглашению друга или мгновенный мультиплеер
+    const joinCode = (code) => {
+      if (App.role) backToMenu();
+      setTransport('online');
+      $('codeInput').value = code; G.Audio.resume(); joinRoom();
+    };
+    G.Platform.onJoinRoom(joinCode);
+    if (G.Platform.inviteRoom) joinCode(G.Platform.inviteRoom);
+    else if (G.Platform.instant) { setTransport('online'); startHosting(false); }
     requestAnimationFrame(loop);
   }
 
