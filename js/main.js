@@ -28,6 +28,20 @@
   function show(id) {
     for (const s of document.querySelectorAll('.screen')) s.classList.toggle('hidden', s.id !== id);
     $('overlay').classList.toggle('hidden', !id);
+    fitScreens();
+  }
+  // Окно может быть низким (CrazyGames ~1000×520): уменьшаем открытое меню, чтобы влезло целиком
+  function fitScreens() {
+    for (const el of document.querySelectorAll('.screen')) {
+      if (el.classList.contains('hidden')) continue;
+      const k = Math.min(1, (window.innerHeight - 12) / el.offsetHeight, (window.innerWidth - 12) / el.offsetWidth);
+      el.style.transform = k < 1 ? 'scale(' + k.toFixed(3) + ')' : '';
+    }
+  }
+  window.addEventListener('resize', fitScreens);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(fitScreens);
+    window.addEventListener('DOMContentLoaded', () => { for (const el of document.querySelectorAll('.screen')) ro.observe(el); });
   }
   function toast(msg) {
     const el = $('toast'); el.textContent = msg; el.classList.add('show');
