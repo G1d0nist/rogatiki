@@ -82,6 +82,8 @@
   function runEndAct(again) {
     const over = () => App.world && App.snap && (App.snap.st === 'over' || App.snap.st === 'win');
     if (!over() || G.Platform.adBusy || App.role === 'client') return;
+    // после победы — сразу дальше вниз, без рекламы
+    if (again === 'deep') { if (App.snap.st === 'win' && !App.snap.dp) { App.world.descend(); hostSync(true); } return; }
     G.Platform.midgame(() => { if (over()) { if (again) App.world.again(); else App.world.goHub(); hostSync(true); } });
   }
 
@@ -459,6 +461,7 @@
     const endUi = App.mode === 'game' && App.role !== 'client' && App.snap && (App.snap.st === 'over' || App.snap.st === 'win') &&
       $('overlay').classList.contains('hidden') && !G.Platform.adBusy;
     if ($('runEnd').classList.contains('hidden') === !!endUi) $('runEnd').classList.toggle('hidden', !endUi);
+    if (endUi) { const deep = App.snap.st === 'win' && !App.snap.dp; if ($('btnRunDeep').classList.contains('hidden') === deep) $('btnRunDeep').classList.toggle('hidden', !deep); }
     // сайт площадки должен знать, когда идёт сама игра (не меню, не пауза, не итоги забега)
     G.Platform.setPlaying(App.mode === 'game' && !App.paused && $('overlay').classList.contains('hidden') &&
       !!App.snap && (App.snap.st === 'play' || App.snap.st === 'hub'));
@@ -643,6 +646,7 @@
     // фокус снимаем, иначе Enter «нажмёт» кнопку ещё раз
     $('btnRunHub').onclick = (e) => { e.currentTarget.blur(); runEndAct(false); };
     $('btnRunAgain').onclick = (e) => { e.currentTarget.blur(); runEndAct(true); };
+    $('btnRunDeep').onclick = (e) => { e.currentTarget.blur(); runEndAct('deep'); };
     $('btnOnlineBack').onclick = () => { setStatus(''); show('menu'); };
     $('btnSettings').onclick = () => openSettings('menu');
     $('btnPauseSettings').onclick = () => openSettings('pause');
@@ -668,6 +672,7 @@
       // конец забега — логичная пауза для рекламы; Enter — в лагерь, R — сразу новый забег
       if (App.mode === 'game' && e.code === 'Enter') runEndAct(false);
       if (App.mode === 'game' && e.code === 'KeyR' && !e.repeat) runEndAct(true);
+      if (App.mode === 'game' && e.code === 'KeyG' && !e.repeat) runEndAct('deep');
     });
 
     show('menu');

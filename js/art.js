@@ -607,6 +607,8 @@
     const r = e.r;
     const fade = e.st === 't' ? 0.25 : 1;
     const fy = Math.sin(t * 2) * 6;
+    const p2 = e.h < 0; // истинное пламя
+    if (p2) glow(c, e.x, e.y - 10, r * (e.st === 'f' ? 4 + Math.sin(t * 30) : 2.6), '#7ab8ff', 0.55);
     shadow(c, e.x, e.y + r * 0.8, r * 0.7, r * 0.22, 0.4 * fade);
     c.globalAlpha = fade;
     // кружащие свечи
@@ -642,9 +644,10 @@
     c.quadraticCurveTo(0, -r * 0.2, -r * 0.42, -r * 0.35); c.closePath(); fillOut(c, '#33204a', 3.5);
     ell(c, 0, -r * 0.62, r * 0.28, r * 0.3); c.fillStyle = '#05020a'; c.fill();
     const lx = Math.cos(e.a) * 4, ly = Math.sin(e.a) * 3;
-    glow(c, -r * 0.11 + lx, -r * 0.64 + ly, 18, '#ff3a3a', 0.8);
-    glow(c, r * 0.11 + lx, -r * 0.64 + ly, 18, '#ff3a3a', 0.8);
-    c.fillStyle = '#ff6a5a'; ell(c, -r * 0.11 + lx, -r * 0.64 + ly, 4, 2.5); c.fill(); ell(c, r * 0.11 + lx, -r * 0.64 + ly, 4, 2.5); c.fill();
+    const ec = p2 ? '#6ac8ff' : '#ff3a3a';
+    glow(c, -r * 0.11 + lx, -r * 0.64 + ly, 18, ec, 0.8);
+    glow(c, r * 0.11 + lx, -r * 0.64 + ly, 18, ec, 0.8);
+    c.fillStyle = p2 ? '#d8f0ff' : '#ff6a5a'; ell(c, -r * 0.11 + lx, -r * 0.64 + ly, 4, 2.5); c.fill(); ell(c, r * 0.11 + lx, -r * 0.64 + ly, 4, 2.5); c.fill();
     // рожки на капюшоне
     [-1, 1].forEach((s) => { c.beginPath(); c.moveTo(s * r * 0.25, -r * 1.05); c.quadraticCurveTo(s * r * 0.55, -r * 1.3, s * r * 0.5, -r * 1.55); c.quadraticCurveTo(s * r * 0.4, -r * 1.25, s * r * 0.1, -r * 1.15); c.closePath(); fillOut(c, '#e8dcc0', 2.5); });
   };

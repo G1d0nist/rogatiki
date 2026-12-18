@@ -115,9 +115,89 @@
     c.restore();
   };
 
+
+  // Блуждающий огонёк (3 этаж): холодное пламя с глазками; гаснет перед прыжком
+  Art.wisp = function (c, e, t) {
+    const out = e.st === 't', fade = out ? 0.25 : 1, b = Math.sin(t * 4 + e.id) * 3;
+    c.globalAlpha = fade;
+    glow(c, e.x, e.y + b, 34, '#7ad8ff', 0.55);
+    c.translate(e.x, e.y + b);
+    const cols = ['#3a8ad8', '#7ad8ff', '#e0f8ff'];
+    cols.forEach((col, k) => {
+      const s = 1 - k * 0.28;
+      c.beginPath(); c.moveTo(-11 * s, 4);
+      c.quadraticCurveTo(-13 * s, -10 * s, -4 * s, -16 * s + Math.sin(t * 14 + k) * 3);
+      c.quadraticCurveTo(0, -26 * s + Math.sin(t * 11 + k) * 4, 4 * s, -16 * s);
+      c.quadraticCurveTo(13 * s, -10 * s, 11 * s, 4);
+      c.quadraticCurveTo(0, 14 * s, -11 * s, 4); c.closePath();
+      c.fillStyle = col; c.fill();
+    });
+    const lx = Math.cos(e.a) * 2, ly = Math.sin(e.a) * 1.5;
+    c.fillStyle = '#0a1a2a'; ell(c, -3.5 + lx, -3 + ly, 2, 2.8); c.fill(); ell(c, 3.5 + lx, -3 + ly, 2, 2.8); c.fill();
+    c.globalAlpha = 1;
+  };
+
+  // Пороховой жук (3 этаж): бежит к цели, поджигает фитиль и взрывается
+  Art.bomber = function (c, e, t) {
+    const fuse = e.st === 'w', sh = fuse ? Math.sin(t * 60) * 1.5 : 0;
+    const step = Math.sin(t * 16 + e.id) * 3;
+    shadow(c, e.x, e.y + 13, 16, 5);
+    c.save(); c.translate(e.x + sh, e.y);
+    const fx = Math.cos(e.a) >= 0 ? 1 : -1;
+    c.scale(fx, 1);
+    c.strokeStyle = OUT; c.lineWidth = 2.5;
+    for (let i = -1; i <= 1; i++) { c.beginPath(); c.moveTo(i * 6, 6); c.lineTo(i * 7 + (i ? step : -step) * 0.6, 14); c.stroke(); }
+    ell(c, 0, 0, 16, 12); fillOut(c, fuse ? (Math.sin(t * 30) > 0 ? '#c0503a' : '#5a3a2e') : '#5a3a2e', 3);
+    c.fillStyle = 'rgba(255,255,255,0.12)'; ell(c, -4, -5, 8, 4); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-2, -11); c.lineTo(-2, 11); c.stroke();
+    circ(c, 13, 1, 7); fillOut(c, '#3a2a24', 2.5);
+    c.fillStyle = '#ffd36b'; circ(c, 15, -1, 2); c.fill();
+    // фитиль
+    c.strokeStyle = '#d8c8a0'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-6, -11); c.quadraticCurveTo(-10, -20, -4, -24); c.stroke();
+    const spark = fuse ? 1.6 : 1;
+    glow(c, -4, -25, 16 * spark, '#ffb040', 0.8);
+    c.fillStyle = '#fff0a0'; circ(c, -4, -25, 2.5 * spark); c.fill();
+    c.restore();
+  };
+
+  // Босс 2 этажа: Королева Роя
+  Art.brood = function (c, e, t) {
+    const r = e.r, dash = e.st === 'd', buzz = e.st === 'w';
+    const fl = Math.sin(t * (buzz || dash ? 60 : 34));
+    const b = Math.sin(t * 3) * 5;
+    shadow(c, e.x, e.y + r * 0.95, r * 0.8, r * 0.25, 0.4);
+    c.save(); c.translate(e.x + (buzz ? Math.sin(t * 70) * 2 : 0), e.y - 12 + b);
+    // крылья
+    [-1, 1].forEach((s) => {
+      c.save(); c.scale(s, 1);
+      for (let k = 0; k < 2; k++) {
+        c.beginPath(); c.moveTo(r * 0.3, -r * 0.2 + k * 10);
+        c.quadraticCurveTo(r * 1.0, -r * (0.95 - k * 0.3) - fl * 10, r * 1.45, -r * (0.35 - k * 0.3) - fl * 12);
+        c.quadraticCurveTo(r * 1.1, r * 0.1 + k * 10, r * 0.35, r * 0.1 + k * 8); c.closePath();
+        c.fillStyle = k ? 'rgba(170,220,200,0.45)' : 'rgba(200,240,220,0.55)'; c.fill();
+        c.strokeStyle = OUT; c.lineWidth = 2; c.stroke();
+      }
+      c.restore();
+    });
+    // брюшко
+    ell(c, 0, r * 0.45, r * 0.5, r * 0.6); fillOut(c, '#6a8a3a', 3.5);
+    c.fillStyle = '#3a4a20'; for (let i = 0; i < 3; i++) { ell(c, 0, r * (0.25 + i * 0.22), r * (0.46 - i * 0.08), 5); c.fill(); }
+    c.fillStyle = '#e8dcc0'; c.beginPath(); c.moveTo(-6, r * 1.0); c.lineTo(0, r * 1.25); c.lineTo(6, r * 1.0); c.fill();
+    // грудь и голова
+    circ(c, 0, -r * 0.15, r * 0.42); fillOut(c, '#4a6a2a', 3.5);
+    circ(c, 0, -r * 0.6, r * 0.32); fillOut(c, '#5a7a30', 3);
+    const lx = Math.cos(e.a) * 3, ly = Math.sin(e.a) * 2;
+    [-1, 1].forEach((s) => { ell(c, s * r * 0.17 + lx, -r * 0.62 + ly, r * 0.13, r * 0.16); fillOut(c, '#c43a3a', 2); c.fillStyle = '#ff9a9a'; circ(c, s * r * 0.15 + lx - 2, -r * 0.67 + ly, 2.5); c.fill(); });
+    // корона
+    c.beginPath(); c.moveTo(-r * 0.26, -r * 0.82);
+    for (let i = 0; i <= 4; i++) c.lineTo(-r * 0.26 + i * r * 0.13, -r * (i % 2 ? 0.9 : 1.12));
+    c.lineTo(r * 0.26, -r * 0.82); c.closePath(); fillOut(c, '#ffd36b', 2.5);
+    c.restore();
+  };
+
   // диспетчер: новые типы + аура чемпиона
   const baseEnemy = Art.enemy;
-  const NEW = { shield: 1, mole: 1, splitter: 1, priest: 1, turret: 1 };
+  const NEW = { shield: 1, mole: 1, splitter: 1, priest: 1, turret: 1, wisp: 1, bomber: 1, brood: 1 };
   Art.enemy = function (c, e, t, floor) {
     const ch = e.ch && G.CHAMP[e.ch];
     if (ch && !(e.ty === 'mole' && e.st === 'u')) {

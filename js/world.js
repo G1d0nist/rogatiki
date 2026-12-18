@@ -110,16 +110,21 @@
     splitter: { hp: 17, r: 19, spd: 60, dmg: 1 },
     priest: { hp: 13, r: 15, spd: 55, dmg: 1 },
     turret: { hp: 20, r: 18, spd: 0, dmg: 1 },
+    wisp: { hp: 9, r: 12, spd: 105, dmg: 1, fly: true },
+    bomber: { hp: 15, r: 15, spd: 78, dmg: 1 },
     bloom: { hp: 200, r: 52, spd: 40, dmg: 2, boss: true, name: 'Гнилоцвет' },
+    brood: { hp: 240, r: 44, spd: 80, dmg: 2, boss: true, fly: true, name: 'Королева Роя' },
     shepherd: { hp: 270, r: 40, spd: 60, dmg: 2, boss: true, fly: true, name: 'Пастырь Свечей' },
   };
   G.EDEF = EDEF;
-  G.hidden = (e) => e.st === 't' || e.st === 'u';
+  G.hidden = (e) => e.st === 't' || e.st === 'u' || e.st === 'f';
+  // Боссы по этажам; в бесконечном спуске идут по кругу
+  G.BOSSES = ['bloom', 'brood', 'shepherd'];
   // Пулы врагов по этажам
   const POOLS = {
     1: ['slime', 'slime', 'fly', 'fly', 'spitter', 'splitter', 'turret'],
     2: ['slime', 'fly', 'spitter', 'charger', 'charger', 'shield', 'mole', 'splitter', 'priest', 'turret'],
-    3: ['fly', 'spitter', 'charger', 'shield', 'shield', 'mole', 'mole', 'priest', 'turret', 'splitter', 'slime'],
+    3: ['wisp', 'wisp', 'bomber', 'bomber', 'spitter', 'charger', 'shield', 'mole', 'mole', 'priest', 'turret', 'splitter', 'fly'],
   };
   // Чемпионы: 1 алый (вдвое крепче), 2 золотой (быстрее), 3 фиолетовый (взрывается пулями)
   G.CHAMP = { 1: { name: 'алый', col: '#ff4050' }, 2: { name: 'золотой', col: '#ffd040' }, 3: { name: 'фиолетовый', col: '#b070ff' } };
@@ -252,7 +257,9 @@
       this.scene = 'run';
       // ежедневный забег: у всех в этот день одна и та же карта
       this.seed = daily ? G.Daily.seed(G.Daily.today()) : (Math.random() * 1e9) >>> 0;
-      this.rs = { t0: this.time, kills: 0, items: 0, rooms: 0, bossHit: false, nohit: false, daily: !!daily, newAch: [] };
+      this.hard = !!this.save.hard && this.save.wins >= 1 && !daily; // ежедневный забег — у всех одинаковый
+      this.endless = false;
+      this.rs = { t0: this.time, kills: 0, items: 0, rooms: 0, bossHit: false, nohit: false, daily: !!daily, hard: this.hard, newAch: [] };
       this.floor = 1; this.usedItems = []; this.runReward = null; this.state = 'play';
       this.followers = [];
       for (const p of this.players) { this.resetPlayer(p); p.coins = 2 * this.workers('luck'); }
@@ -263,10 +270,13 @@
 
     endRun(win) {
       const collected = this.players.reduce((s, p) => s + p.bones, 0);
-      const bonus = win ? 30 : (this.floor - 1) * 5;
-      this.save.bones += collected + bonus;
-      this.save.runs++;
+      const deep = this.endless && this.rs && this.rs.banked; // после победы уже засчитано — добираем только новое
+      let bonus = deep ? (this.floor - this.maxFloor) * 12 : win ? 30 : (this.floor - 1) * 5;
+      const hb = this.hard ? collected + bonus : 0; // Испытание Пламени: награда ×2
+      this.save.bones += collected + bonus + hb;
+      if (!deep) this.save.runs++;
       this.save.best = Math.max(this.save.best, this.floor);
+      if (this.endless) this.save.deep = Math.max(this.save.deep || 0, this.floor);
       if (win) this.save.wins++;
       const rs = this.rs || { kills: 0, items: 0, rooms: 0, t0: this.time, newAch: [] };
       rs.time = this.time - rs.t0; rs.won = !!win;
@@ -274,12 +284,30 @@
       if (rs.daily) daily = G.Daily.record(this.save, { win: !!win, f: this.floor, k: rs.kills, t: Math.round(rs.time) });
       this.checkAch();
       G.Save.write(this.save);
-      this.runReward = { collected, bonus, floor: this.floor, win: !!win, time: Math.round(rs.time), kills: rs.kills, items: rs.items, rooms: rs.rooms,
+      this.runReward = { collected, bonus, hb, floor: this.floor, win: !!win, hard: this.hard ? 1 : 0, deep: this.endless ? 1 : 0, time: Math.round(rs.time), kills: rs.kills, items: rs.items, rooms: rs.rooms,
         ach: rs.newAch.slice(), daily: daily && { rec: daily.rec, streak: daily.streak, f: daily.best.f, k: daily.best.k, w: daily.best.win ? 1 : 0 } };
       this.afterRun = true;
     }
 
     goHub() { this.genHub(); this.rev++; }
+    // После победы — спуститься глубже: этажи 4, 5, 6… пока все не падут
+    descend() {
+      if (this.state !== 'win' || this.endless) return;
+      this.endless = true; this.state = 'play';
+      if (this.rs) { this.rs.banked = true; this.rs.newAch = []; }
+      for (const p of this.players) p.bones = 0; // уже в копилке культа
+      this.runReward = null;
+      this.nextFloor();
+      this.ev({ k: 'deep', f: this.floor });
+    }
+    // Испытание Пламени у костра: после первой победы
+    nearCampfire(p) { return G.dist(p.x, p.y, G.CAMPFIRE.x, G.CAMPFIRE.y) < 62; }
+    toggleHard(p) {
+      if (this.save.wins < 1) { this.ev({ k: 'deny', s: p.slot, why: 'hard' }); return; }
+      this.save.hard = !this.save.hard;
+      G.Save.write(this.save);
+      this.ev({ k: 'hard', on: this.save.hard ? 1 : 0, s: p.slot, x: G.CAMPFIRE.x, y: G.CAMPFIRE.y });
+    }
     // «Ещё раз»: через лагерь (подношения последователей) сразу в новый забег того же вида
     again() { const d = this.rs && this.rs.daily; this.genHub(); this.startRun(d); this.rev++; }
 
@@ -362,6 +390,7 @@
           p.useReq = false;
           const f = this.nearFollower(p);
           if (f) this.cycleJob(p, f);
+          else if (this.nearCampfire(p)) this.toggleHard(p);
           else if (this.nearMirror(p)) this.cycleClass(p);
           else { const U = this.nearBuilding(p); if (U) this.buyUpgrade(p, U); }
         }
@@ -560,7 +589,7 @@
         else { rm.pickups.push({ id: this.id(), ty: 'heart', x: 8 * T, y: 6 * T }); rm.pickups.push({ id: this.id(), ty: 'heart', x: 11 * T, y: 6 * T }); }
       }
       if (rm.type === 'boss') {
-        const bt = this.floor >= this.maxFloor ? 'shepherd' : 'bloom';
+        const bt = G.BOSSES[(this.floor - 1) % G.BOSSES.length];
         rm.spawns.push({ ty: bt, x: 9 * T + T / 2, y: 4 * T });
       }
       if (rm.type === 'treasure') {
@@ -615,7 +644,7 @@
     // Случайные враги этажа в свободных клетках (cells изменяется)
     rollSpawns(cells, n, r, champK) {
       const pool = POOLS[Math.min(3, this.floor)];
-      const champP = (0.06 + 0.07 * (this.floor - 1)) * champK;
+      const champP = Math.min(0.4, (0.06 + 0.07 * (this.floor - 1)) * champK * (this.hard ? 1.8 : 1));
       const out = [];
       let turrets = 0;
       for (let i = 0; i < n && cells.length; i++) {
@@ -697,6 +726,7 @@
       const np = Math.max(1, this.players.length);
       let scale = d.boss ? (1 + 0.2 * (this.floor - 1)) * (1 + 0.45 * (np - 1)) : (1 + 0.35 * (this.floor - 1)) * (1 + 0.25 * (np - 1));
       if (champ === 1) scale *= 2.1; else if (champ) scale *= 1.35;
+      if (this.hard) scale *= 1.45; // Испытание Пламени
       const e = {
         id: this.id(), ty, x, y, vx: 0, vy: 0, r: champ === 1 ? Math.round(d.r * 1.18) : d.r, hp: d.hp * scale, maxHp: d.hp * scale,
         a: 0, st: 'i', t: delay + Math.random() * 0.6, flash: 0, spawn: delay, h: 0, phase: 0, cd: 1.5, step: 0, champ, fa: Math.random() * 6.28,
@@ -1149,10 +1179,51 @@
         }
         case 'bloom': this.bossBloom(e, dt, tg, mv); break;
         case 'shepherd': this.bossShepherd(e, dt, tg, mv); break;
+        case 'brood': this.bossBrood(e, dt, tg, mv); break;
+        case 'wisp': {
+          // огонёк: петляет к цели, гаснет и вспыхивает рядом, выпуская кольцо искр
+          if (e.st === 't') {
+            if (e.t <= 0) {
+              if (tg) for (let k = 0; k < 10; k++) {
+                const a = Math.random() * Math.PI * 2, dd = 130 + Math.random() * 70;
+                const x = G.clamp(tg.x + Math.cos(a) * dd, T * 1.5, (G.RW - 1.5) * T), y = G.clamp(tg.y + Math.sin(a) * dd, T * 1.5, (G.RH - 1.5) * T);
+                if (!this.solidFly(Math.floor(x / T), Math.floor(y / T))) { e.x = x; e.y = y; break; }
+              }
+              e.st = 'i'; e.t = 2.2 + Math.random() * 1.2;
+              this.ring(e.x, e.y, 5, 150 + this.floor * 8, Math.random(), 5);
+              this.ev({ k: 'eshoot', x: e.x, y: e.y });
+            }
+          } else {
+            if (tg) {
+              const a = e.a + Math.sin(this.time * 5 + e.id) * 0.9;
+              e.vx = G.lerp(e.vx, Math.cos(a) * d.spd, dt * 2.5); e.vy = G.lerp(e.vy, Math.sin(a) * d.spd, dt * 2.5);
+              mv(e.vx * dt, e.vy * dt);
+            }
+            if (e.t <= 0 && tg) { e.st = 't'; e.t = 0.45; }
+          }
+          break;
+        }
+        case 'bomber': {
+          // пороховой жук: бежит к цели, у самой цели поджигает фитиль и взрывается
+          if (e.st === 'w') {
+            if (e.t <= 0) {
+              this.ring(e.x, e.y, 10, 210, Math.random(), 7);
+              this.ev({ k: 'thud', x: e.x, y: e.y, big: 1 });
+              for (const p of this.alivePlayers()) if (G.dist(p.x, p.y, e.x, e.y) < 62) this.hurtPlayer(p, 1, e.x, e.y);
+              e.hp = 0; e.lastPid = 0;
+            }
+          } else if (tg) {
+            const dd = G.dist(e.x, e.y, tg.x, tg.y);
+            if (dd < 78) { e.st = 'w'; e.t = 0.85; this.ev({ k: 'charge', x: e.x, y: e.y }); }
+            else if (mv(Math.cos(e.a) * d.spd * dt, Math.sin(e.a) * d.spd * dt)) e.a += 0.8;
+          }
+          break;
+        }
       }
     }
 
     ebullet(x, y, a, spd, c = 4, r = 7) {
+      if (this.hard) spd *= 1.15;
       this.bullets.push({ id: this.id(), x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r, life: 4, dmg: 1, o: 0, c, hit: [] });
     }
     ring(x, y, n, spd, off = 0, c = 5, gap = -1) {
@@ -1207,8 +1278,70 @@
       }
     }
 
-    bossShepherd(e, dt, tg, mv) {
+    bossBrood(e, dt, tg, mv) {
       const rage = e.hp < e.maxHp * 0.5 ? 1 : 0;
+      if (e.st === 'i') {
+        if (tg) { // кружит вокруг цели на расстоянии
+          const dd = G.dist(e.x, e.y, tg.x, tg.y), side = e.a + Math.PI / 2;
+          const k = dd < 170 ? -1 : dd > 260 ? 1 : 0;
+          mv((Math.cos(e.a) * k * 70 + Math.cos(side) * 55) * dt, (Math.sin(e.a) * k * 70 + Math.sin(side) * 55) * dt);
+        }
+        if (e.t <= 0) {
+          const moves = ['w', 'v', 'summon', 'w', 'r', 'v'];
+          const m = moves[e.step++ % moves.length];
+          if (m === 'summon') {
+            if (this.enemies.length < 7) { for (let i = 0; i < 3 + rage; i++) this.spawnEnemy(i % 2 ? 'fly' : 'spore', e.x + (Math.random() - 0.5) * 100, e.y + (Math.random() - 0.5) * 60, 0.4); this.ev({ k: 'roar' }); }
+            e.t = 1.0;
+          } else { e.st = m; e.phase = 0; e.cd = 0; e.t = { w: 0.6, v: 0.4, r: 0.5 }[m]; }
+        }
+      } else if (e.st === 'w') { // гудит перед рывком
+        if (e.t <= 0) {
+          const a = tg ? Math.atan2(tg.y - e.y, tg.x - e.x) : e.a;
+          e.vx = Math.cos(a) * (430 + rage * 60); e.vy = Math.sin(a) * (430 + rage * 60);
+          e.st = 'd'; e.t = 0.75; this.ev({ k: 'charge', x: e.x, y: e.y });
+        }
+      } else if (e.st === 'd') { // рывок; от стен — со шлейфом яда
+        e.a = Math.atan2(e.vy, e.vx);
+        if (mv(e.vx * dt, e.vy * dt)) {
+          this.ring(e.x, e.y, 8 + rage * 4, 170, Math.random(), 6);
+          this.ev({ k: 'thud', x: e.x, y: e.y, big: 1 });
+          e.st = 'i'; e.t = 0.9;
+        } else if (e.t <= 0) { e.st = 'i'; e.t = 0.7; }
+      } else if (e.st === 'v') { // залп жал веером
+        if (e.t <= 0) {
+          const a = tg ? Math.atan2(tg.y - e.y, tg.x - e.x) : e.a, n = 5 + rage * 2;
+          for (let i = 0; i < n; i++) this.ebullet(e.x, e.y, a + (i - (n - 1) / 2) * 0.16, 240, 6, 7);
+          this.ev({ k: 'eshoot', x: e.x, y: e.y });
+          e.phase++;
+          if (e.phase < 3) e.t = 0.35; else { e.st = 'i'; e.t = 1.0 - rage * 0.3; }
+        }
+      } else if (e.st === 'r') { // двойные кольца со сдвигом
+        if (e.t <= 0) {
+          this.ring(e.x, e.y, 14, 150, (e.phase % 2) * (Math.PI / 14), 6);
+          this.ev({ k: 'eshoot', x: e.x, y: e.y });
+          e.phase++;
+          if (e.phase < 3 + rage) e.t = 0.4; else { e.st = 'i'; e.t = 1.0; }
+        }
+      }
+    }
+
+    bossShepherd(e, dt, tg, mv) {
+      if (e.st === 'f') { // вспышка перед второй фазой: неуязвим
+        e.h = -1;
+        if (e.t <= 0) { e.st = 'i'; e.t = 0.6; this.ring(e.x, e.y, 24, 170, 0, 7); this.ev({ k: 'eshoot', x: e.x, y: e.y }); }
+        return;
+      }
+      if (e.p2 && e.st === 'c') { // дождь воска с потолка
+        e.cd -= dt;
+        if (e.cd <= 0) {
+          e.cd = 0.13;
+          const x = (1.5 + Math.random() * (G.RW - 3)) * T;
+          this.ebullet(x, T * 1.2, Math.PI / 2 + (Math.random() - 0.5) * 0.3, 210, 7, 7);
+        }
+        if (e.t <= 0) { e.st = 'i'; e.t = 0.8; }
+        return;
+      }
+      const rage = e.p2 || e.hp < e.maxHp * 0.5 ? 1 : 0;
       if (e.st === 'i') {
         if (tg) {
           const d = G.dist(e.x, e.y, tg.x, tg.y);
@@ -1216,8 +1349,9 @@
           mv(Math.cos(e.a) * 60 * dir * dt, Math.sin(e.a) * 60 * dir * dt);
         }
         if (e.t <= 0) {
-          const moves = ['a', 'r', 't', 'x', 'summon', 'a', 't', 'r'];
+          const moves = e.p2 ? ['c', 'a', 'x', 't', 'r', 'c', 'summon', 'a'] : ['a', 'r', 't', 'x', 'summon', 'a', 't', 'r'];
           const m = moves[e.step++ % moves.length];
+          if (m === 'c') { e.st = 'c'; e.cd = 0; e.t = 2.6; return; }
           if (m === 'summon') {
             if (this.enemies.length < 6) { for (let i = 0; i < 2 + rage; i++) this.spawnEnemy('fly', e.x + (Math.random() - 0.5) * 120, e.y + (Math.random() - 0.5) * 60, 0.4); this.ev({ k: 'roar' }); }
             e.t = 1.0;
@@ -1374,6 +1508,13 @@
 
     killEnemy(e) {
       const d = EDEF[e.ty];
+      // финальный Пастырь не умирает с первого раза — вспыхивает истинным пламенем
+      if (e.ty === 'shepherd' && !e.p2 && this.floor === this.maxFloor && !this.endless) {
+        e.p2 = 1; e.hp = e.maxHp * 0.6; e.st = 'f'; e.t = 1.6; e.step = 0;
+        this.bullets = this.bullets.filter((b) => b.o);
+        this.ev({ k: 'phase2', x: e.x, y: e.y });
+        return;
+      }
       this.ev({ k: 'die', x: e.x, y: e.y, ty: e.ty, boss: d.boss ? 1 : 0 });
       const killer = e.lastPid && this.playerById(e.lastPid);
       if (killer && killer.stats.vamp && !killer.downed) {
@@ -1419,7 +1560,7 @@
       this.ev({ k: 'clear' });
       const cx = 9 * T + T / 2, cy = 5 * T + T / 2;
       if (rm.type === 'boss') {
-        if (this.floor >= this.maxFloor) {
+        if (this.floor >= this.maxFloor && !this.endless) {
           this.state = 'win';
           this.endRun(true);
           this.ev({ k: 'win' });
@@ -1576,7 +1717,8 @@
         fo: this.followers.map((f) => [f.id, R(f.x), R(f.y), f.kind, f.col, f.name, f.mv, (this.save.followers[f.si] || {}).job || 0]),
         bst: this.save.best,
         rw: this.state !== 'play' ? this.runReward : null,
-        bs: this.boss ? { n: EDEF[this.boss.ty].name, hp: Math.max(0, this.boss.hp / this.boss.maxHp) } : null,
+        bs: this.boss ? { n: this.boss.p2 ? G.t('Пастырь Свечей — Истинное пламя') : EDEF[this.boss.ty].name, hp: Math.max(0, this.boss.hp / this.boss.maxHp) } : null,
+        hd: (this.scene === 'hub' ? this.save.hard : this.hard) ? 1 : 0, hu: this.save.wins >= 1 ? 1 : 0, dp: this.endless ? 1 : 0,
         ev: this.events,
       };
       this.events = [];

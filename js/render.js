@@ -56,7 +56,7 @@
         case 'ptick': R.burst(ev.x, ev.y - 6, 3, '#7ad04a', 50, 0.4, 2.5, -40); break;
         case 'die': {
           const big = ev.boss;
-          const col = { slime: G.theme(R.floor).slime, spore: '#9bd04a', fly: '#c43a3a', spitter: '#6f8f3c', charger: '#7a2e3a', bloom: '#b9548f', shepherd: '#4a2a6a' }[ev.ty] || '#a04050';
+          const col = { slime: G.theme(R.floor).slime, spore: '#9bd04a', fly: '#c43a3a', spitter: '#6f8f3c', charger: '#7a2e3a', bloom: '#b9548f', shepherd: '#4a2a6a', brood: '#6a8a3a', wisp: '#7ad8ff', bomber: '#c0503a' }[ev.ty] || '#a04050';
           R.burst(ev.x, ev.y, big ? 80 : 16, col, big ? 300 : 160, big ? 1.2 : 0.55, big ? 6 : 4, 200);
           G.Art.splat(R.dc, ev.x, ev.y + 8, col, big ? 60 : 16);
           A.play('die', big ? 0.5 : 1);
@@ -130,7 +130,7 @@
         }
         case 'deny': {
           A.play('thud');
-          const msg = G.t({ max: 'Уже максимальный уровень', coins: 'Не хватает {n} монет', hp: 'Слишком мало сердец для сделки', full: 'Здоровье и так полное', bones: 'Не хватает {n} костей' }[ev.why] || ev.why, { n: ev.need });
+          const msg = G.t({ max: 'Уже максимальный уровень', coins: 'Не хватает {n} монет', hp: 'Слишком мало сердец для сделки', full: 'Здоровье и так полное', bones: 'Не хватает {n} костей', hard: 'Испытание Пламени откроется после первой победы' }[ev.why] || ev.why, { n: ev.need });
           if (ev.s === R.mySlot) R.banner(msg, '', '#ff8a8a', 1.4);
           break;
         }
@@ -144,6 +144,13 @@
         case 'rescue': R.ring(ev.x, ev.y, '#ffd36b', 80); R.burst(ev.x, ev.y, 30, '#f4f0ff', 180, 0.8, 3); A.play('revive');
           R.banner(G.t('{n} вступает в культ!', { n: G.t(ev.n) }), G.t('Последователь ждёт вас в лагере'), '#efe0c0', 3); break;
         case 'win': A.play('win'); A.stopMusic(); break;
+        case 'phase2': R.burst(ev.x, ev.y, 60, '#7ab8ff', 320, 1.2, 5, 60); R.shake = Math.max(R.shake, 14); A.play('roar');
+          R.banner(G.t('Истинное пламя!'), G.t('Пастырь не сдаётся'), '#7ab8ff', 3); break;
+        case 'deep': R.banner(G.t('Бесконечный спуск'), G.t('Чем глубже — тем больше костей'), '#c9a8ff', 3); break;
+        case 'hard':
+          R.burst(ev.x, ev.y - 20, 30, ev.on ? '#7ab8ff' : '#ff8a30', 200, 0.8, 4, -60); A.play('clear');
+          if (ev.s === R.mySlot) R.banner(G.t(ev.on ? 'Испытание Пламени включено' : 'Испытание Пламени выключено'), ev.on ? G.t('Враги крепче и опаснее, награда ×2') : '', ev.on ? '#7ab8ff' : '#ffd36b', 2.6);
+          break;
         case 'ach': {
           const H = G.ACH.find((x) => x.id === ev.id);
           if (H) { R.banner(G.t('Достижение: {n}', { n: G.t(H.name) }), H.item ? G.t('Открыт артефакт: {n}', { n: G.t(G.ITEMS[H.item].name) }) : G.t('+{n} костей', { n: H.bones }), '#8aff9a', 3.4); A.play('clear'); }
@@ -230,7 +237,7 @@
       for (const en of ents) {
         if (en.kind === 'b') { G.Art.building(c, en.o, (lv.up || {})[en.o.id] || 0, t); continue; }
         if (en.kind === 'mirror') { G.Art.mirrorObj(c, t); continue; }
-        if (en.kind === 'fire') { G.Art.campfire(c, G.CAMPFIRE.x, G.CAMPFIRE.y, t); continue; }
+        if (en.kind === 'fire') { G.Art.campfire(c, G.CAMPFIRE.x, G.CAMPFIRE.y, t, snap.hd); continue; }
         if (en.kind === 'f') { G.Art.follower(c, en.o, t, true); if (en.o.job) G.Art.jobBadge(c, en.o.x + 12, en.o.y - 30, en.o.job); continue; }
         if (en.kind === 'cage') { G.Art.cage(c, en.o.x, en.o.y, en.o.f, t, lv.room.cleared); continue; }
         if (en.kind === 'e') {
@@ -326,7 +333,7 @@
       for (const pd of lv.room.pedestals) if (!pd.taken) hole(pd.x, pd.y - 30, 110, 0.9);
       let n = 0;
       for (const b of snap.b) { if (n++ > 80) break; hole(b[1], b[2], 40, 0.5); }
-      for (const e of snap.e) if (e[1] === 'shepherd') hole(e[2], e[3], 160, 0.7);
+      for (const e of snap.e) if (e[1] === 'shepherd') hole(e[2], e[3], 160, 0.7); else if (e[1] === 'wisp') hole(e[2], e[3], 90, 0.6);
       R.c.drawImage(R.light, 0, 0);
       // виньетка
       const c = R.c;
@@ -390,7 +397,7 @@
         c.fillText(G.t('последователей: {n} / {m}', { n: snap.nf, m: G.MAX_FOLLOWERS }), x, 78);
         c.textAlign = 'left';
       } else {
-        c.fillText(G.t('Этаж {f} · {t}', { f: lv.floor, t: G.theme(lv.floor).name }), 22, 90);
+        c.fillText(G.t('Этаж {f} · {t}', { f: lv.floor, t: G.theme(lv.floor).name }) + (snap.hd ? '  · \u{1F525} ' + G.t('Испытание') : '') + (snap.dp ? '  · ' + G.t('спуск') : ''), 22, 90);
         R.minimap(lv, t);
       }
 
@@ -443,7 +450,9 @@
       c.strokeText(txt, cx, y); c.fillStyle = win ? '#ffd36b' : '#ff6070'; c.fillText(txt, cx, y);
       y += 34;
       c.font = '19px "Trebuchet MS", sans-serif'; c.fillStyle = '#efe0c0';
-      c.fillText(win ? G.t('Пастырь Свечей повержен. Культ свободен!') : G.t('Дошли до этажа {f}', snap), cx, y);
+      c.fillText(win ? G.t('Пастырь Свечей повержен. Культ свободен!') : G.t(rw && rw.deep ? 'Бесконечный спуск: этаж {f}' : 'Дошли до этажа {f}', snap), cx, y);
+      if (win) { y += 24; c.font = 'italic 16px "Trebuchet MS", sans-serif'; c.fillStyle = '#c9b8d8'; c.fillText(G.t('Свечи погасли, и рогатики впервые увидели солнце. Но снизу всё ещё доносится шёпот…'), cx, y); }
+      if (rw && rw.hard) { y += 24; c.font = 'bold 15px "Trebuchet MS", sans-serif'; c.fillStyle = '#7ab8ff'; c.fillText(G.t('Испытание Пламени: награда ×2'), cx, y); }
       if (rw) {
         if (rw.daily) {
           y += 30; c.font = 'bold 17px "Trebuchet MS", sans-serif'; c.fillStyle = '#c9a8ff';
@@ -457,7 +466,7 @@
           ['\u2620', rw.kills || 0, G.t('врагов')],
           ['\u2728', rw.items || 0, G.t('артефактов')],
           ['\u{1F6AA}', rw.rooms || 0, G.t('комнат')],
-          ['\u{1F9B4}', '+' + (rw.collected + rw.bonus), G.t('костей')],
+          ['\u{1F9B4}', '+' + (rw.collected + rw.bonus + (rw.hb || 0)), G.t('костей')],
         ];
         const tw = 132, th = 84, gap = 12, x0 = cx - (tiles.length * tw + (tiles.length - 1) * gap) / 2;
         y += 24;
@@ -482,7 +491,7 @@
       // кнопки — DOM (#runEnd); здесь подсказка клавиш или ожидание хоста
       c.font = '17px "Trebuchet MS", sans-serif'; c.fillStyle = '#b9a6c4';
       if (!view.isHost) c.fillText(G.t('Ждём, пока хост вернёт всех в лагерь…'), cx, G.VH - 60);
-      else if (!(G.Touch && G.Touch.on)) c.fillText(G.t('Enter — в лагерь  ·  R — ещё раз'), cx, y + 44);
+      else if (!(G.Touch && G.Touch.on)) c.fillText(G.t('Enter — в лагерь  ·  R — ещё раз') + (win && !snap.dp ? G.t('  ·  G — глубже') : ''), cx, y + 44);
     },
 
     hubPrompts(view, snap, lv, t) {
@@ -506,6 +515,13 @@
         const built = G.UPGRADES.some((U) => ((lv.up || {})[U.id] || 0) > 0);
         box(nf[1], nf[2], nf[2] < 200, [G.t(nf[5]) + (J ? ` — ${J.name}` : G.t(' — отдыхает')), J ? J.desc : G.t('Можно поставить работать при постройке'), built ? G.t('{k} — сменить работу', { k: K }) : G.t('Сначала постройте что-нибудь')],
           ['#ffd36b', '#d8c8e0', built ? '#8aff9a' : '#9a88a6']);
+        c.restore(); return;
+      }
+      // костёр: Испытание Пламени
+      if (G.dist(me.x, me.y, G.CAMPFIRE.x, G.CAMPFIRE.y) < 62) {
+        const on = !!snap.hd, open = !!snap.hu;
+        box(G.CAMPFIRE.x, G.CAMPFIRE.y + 10, true, [G.t('Испытание Пламени') + ' · ' + G.t(!open ? 'закрыто' : on ? 'включено' : 'выключено'), G.t('Враги крепче и опаснее, награда ×2'),
+          open ? G.t(on ? '{k} — выключить' : '{k} — включить', { k: K }) : G.t('Откроется после первой победы')], [on ? '#7ab8ff' : '#ffd36b', '#d8c8e0', open ? '#8aff9a' : '#9a88a6']);
         c.restore(); return;
       }
       // зеркало обликов

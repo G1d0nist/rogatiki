@@ -70,7 +70,7 @@
   };
 
   // ---------- костёр ----------
-  Art.campfire = function (c, x, y, t) {
+  Art.campfire = function (c, x, y, t, blue) {
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * TAU;
       ell(c, x + Math.cos(a) * 26, y + 6 + Math.sin(a) * 15, 9, 7); fillOut(c, i % 2 ? '#6e6478' : '#7d7288', 2.5);
@@ -78,8 +78,9 @@
     c.save(); c.translate(x, y + 6);
     [[-0.5], [0.5]].forEach(([a]) => { c.save(); c.rotate(a); c.fillStyle = '#5a3a2a'; rr(c, -22, -5, 44, 10, 4); c.fill(); c.lineWidth = 2.5; c.strokeStyle = OUT; c.stroke(); c.restore(); });
     c.restore();
-    glow(c, x, y - 10, 110, '#ff8a30', 0.45 + Math.sin(t * 11) * 0.05);
-    const cols = ['#ff5a20', '#ff8a30', '#ffc040', '#fff0a0'];
+    glow(c, x, y - 10, 110, blue ? '#5a9aff' : '#ff8a30', 0.45 + Math.sin(t * 11) * 0.05);
+    // Испытание Пламени — костёр горит синим
+    const cols = blue ? ['#2a5ad8', '#4a8aff', '#8ac8ff', '#e0f4ff'] : ['#ff5a20', '#ff8a30', '#ffc040', '#fff0a0'];
     cols.forEach((col, k) => {
       const s = 1 - k * 0.22;
       c.beginPath();

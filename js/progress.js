@@ -14,6 +14,8 @@
     { id: 'daily3', name: 'Верный ритуал', desc: 'Проходите ежедневный забег 3 дня подряд', bones: 25, ok: (s) => !!(s.daily && s.daily.streak >= 3) },
     { id: 'fast', name: 'Стремительный', desc: 'Победите быстрее чем за 12 минут', bones: 40, ok: (s, rs) => !!(rs && rs.won && rs.time <= 720) },
     { id: 'win3', name: 'Пророк', desc: 'Победите 3 раза', bones: 50, ok: (s) => s.wins >= 3 },
+    { id: 'deep6', name: 'Бездна', desc: 'Доберитесь до 6 этажа в бесконечном спуске', bones: 40, ok: (s) => (s.deep || 0) >= 6 },
+    { id: 'hard1', name: 'Закалённый пламенем', desc: 'Победите в Испытании Пламени', bones: 60, ok: (s, rs) => !!(rs && rs.won && rs.hard) },
   ];
   // Артефакт, закрытый достижением, не выпадает, пока достижение не получено
   for (const a of G.ACH) if (a.item) G.ITEMS[a.item].ach = a.id;
