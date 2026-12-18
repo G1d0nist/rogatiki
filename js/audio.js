@@ -89,41 +89,80 @@
       }
     },
 
-    // ===== Процедурная мрачная музыка =====
+    // ===== Процедурная музыка: своя тема у этажей, лагеря, боссов и финала =====
     startMusic(floor = 1) {
       if (!A.ctx) return;
+      if (A.musFloor !== floor) A.step = 0;
       A.musicOn = true; A.musFloor = floor;
       if (!A.nextNote || A.nextNote < A.ctx.currentTime) A.nextNote = A.ctx.currentTime + 0.1;
       if (!A._timer) A._timer = setInterval(A.schedule, 60);
     },
     stopMusic() { A.musicOn = false; },
+    // низкий «удар бочки» и щелчок малого барабана — для боссов
+    kick(t, v = 0.45) { A.tone('sine', 140, 38, 0.22, v, t, A.musGain); },
+    snare(t, v = 0.12) {
+      const c = A.ctx, at = c.currentTime + t;
+      const src = c.createBufferSource(); src.buffer = A.noiseBuf;
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 0.8;
+      const g = c.createGain(); g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
+      src.connect(f); f.connect(g); g.connect(A.musGain); src.start(at, Math.random() * 0.5); src.stop(at + 0.18);
+    },
+    hat(t, v = 0.03) {
+      const c = A.ctx, at = c.currentTime + t;
+      const src = c.createBufferSource(); src.buffer = A.noiseBuf;
+      const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000;
+      const g = c.createGain(); g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
+      src.connect(f); f.connect(g); g.connect(A.musGain); src.start(at, Math.random() * 0.5); src.stop(at + 0.06);
+    },
     schedule() {
       if (!A.ctx || !A.musicOn) return;
-      const bpm = 92, st = 60 / bpm / 2; // восьмые
-      // Минорные прогрессии под каждый этаж
+      const th = A.musFloor;
+      const boss = th === 'boss' || th === 'final', hub = th === 'hub';
+      const bpm = th === 'final' ? 146 : boss ? 128 : hub ? 74 : 92, st = 60 / bpm / 2; // восьмые
       const progs = {
         1: [[57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 55, 59]],
         2: [[50, 53, 57], [46, 50, 53], [48, 52, 55], [45, 49, 52]],
         3: [[52, 55, 59], [48, 52, 55], [50, 53, 57], [47, 51, 54]],
+        // лагерь — тёплый мажор: до, ля-минор, фа, соль
         hub: [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]],
+        // босс — тяжёлый минор с полутоновым сдвигом
         boss: [[45, 48, 52], [46, 49, 53], [45, 48, 52], [44, 47, 51]],
+        final: [[46, 49, 53], [47, 50, 54], [44, 47, 51], [43, 46, 50]],
       };
-      const prog = progs[A.musFloor] || progs[1];
+      const prog = progs[th] || progs[((th - 1) % 3) + 1] || progs[1];
       const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
       while (A.nextNote < A.ctx.currentTime + 0.25) {
         const s = A.step, t = A.nextNote - A.ctx.currentTime;
         const chord = prog[Math.floor(s / 16) % prog.length];
-        // бас
-        if (s % 4 === 0) A.tone('triangle', mtof(chord[0] - 24), mtof(chord[0] - 24), st * 3.5, 0.35, t, A.musGain);
-        // арпеджио
-        const arp = [0, 1, 2, 1, 2, 0, 1, 2];
-        const n = chord[arp[s % 8]] + (s % 16 >= 8 ? 12 : 0);
-        A.tone('sine', mtof(n), mtof(n), st * 0.9, 0.09, t, A.musGain);
-        // «колокол» на сильную долю
-        if (s % 16 === 0) A.tone('sine', mtof(chord[2] + 12), mtof(chord[2] + 12), 1.6, 0.05, t, A.musGain);
-        // тихий шорох-перкуссия
-        if (A.musFloor === 'boss' ? s % 2 === 0 : s % 4 === 2) A.noise(0.05, 0.05, 6000, 1, t, 'highpass');
-        if (A.musFloor === 'boss' && s % 4 === 0) A.tone('sine', 110, 40, 0.18, 0.4, t, A.musGain);
+        if (hub) {
+          // лагерь: мягкий пэд, неспешные переборы, треск костра
+          if (s % 16 === 0) for (const n of chord) A.tone('sine', mtof(n), mtof(n), st * 15, 0.035, t, A.musGain);
+          if (s % 8 === 0) A.tone('triangle', mtof(chord[0] - 24), mtof(chord[0] - 24), st * 7, 0.22, t, A.musGain);
+          if (s % 2 === 0) {
+            const up = [0, 1, 2, 1], n = chord[up[(s / 2) % 4]] + 12;
+            A.tone('triangle', mtof(n), mtof(n), st * 1.8, 0.06, t, A.musGain);
+          }
+          if (s % 32 === 22) A.tone('sine', mtof(chord[2] + 24), mtof(chord[2] + 24), 1.4, 0.025, t, A.musGain); // светлячок
+          if (Math.random() < 0.18) A.noise(0.03, 0.025, 3000 + Math.random() * 3000, 1, t, 'bandpass');
+        } else if (boss) {
+          // босс: бочка на каждую долю, малый на 2 и 4, гулкий бас восьмыми, резкие удары аккордов
+          if (s % 2 === 0) A.kick(t, th === 'final' ? 0.5 : 0.42);
+          if (s % 4 === 2) A.snare(t);
+          A.hat(t, s % 2 ? 0.035 : 0.02);
+          const bn = chord[0] - 24 + (s % 4 === 3 ? 12 : 0);
+          A.tone('sawtooth', mtof(bn), mtof(bn), st * 0.8, 0.07, t, A.musGain);
+          if ([0, 3, 6, 10].includes(s % 16)) for (const n of chord) A.tone('square', mtof(n + 12), mtof(n + 12), st * 0.7, 0.022, t, A.musGain);
+          if (th === 'final' && s % 2 === 1) { const n = chord[(s >> 1) % 3] + 24; A.tone('sine', mtof(n), mtof(n), st * 0.6, 0.04, t, A.musGain); }
+          if (s % 32 === 0) A.tone('sawtooth', mtof(chord[0] - 12), mtof(chord[0] - 13), st * 12, 0.05, t, A.musGain); // гул
+        } else {
+          // этажи: мрачное арпеджио
+          if (s % 4 === 0) A.tone('triangle', mtof(chord[0] - 24), mtof(chord[0] - 24), st * 3.5, 0.35, t, A.musGain);
+          const arp = [0, 1, 2, 1, 2, 0, 1, 2];
+          const n = chord[arp[s % 8]] + (s % 16 >= 8 ? 12 : 0);
+          A.tone('sine', mtof(n), mtof(n), st * 0.9, 0.09, t, A.musGain);
+          if (s % 16 === 0) A.tone('sine', mtof(chord[2] + 12), mtof(chord[2] + 12), 1.6, 0.05, t, A.musGain);
+          if (s % 4 === 2) A.noise(0.05, 0.05, 6000, 1, t, 'highpass');
+        }
         A.nextNote += st; A.step++;
       }
     },

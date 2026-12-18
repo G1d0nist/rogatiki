@@ -1515,7 +1515,7 @@
         this.ev({ k: 'phase2', x: e.x, y: e.y });
         return;
       }
-      this.ev({ k: 'die', x: e.x, y: e.y, ty: e.ty, boss: d.boss ? 1 : 0 });
+      this.ev({ k: 'die', x: e.x, y: e.y, ty: e.ty, boss: d.boss ? 1 : 0, ch: e.champ ? 1 : 0 });
       const killer = e.lastPid && this.playerById(e.lastPid);
       if (killer && killer.stats.vamp && !killer.downed) {
         killer.kills = (killer.kills || 0) + 1;

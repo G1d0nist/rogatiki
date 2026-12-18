@@ -13,7 +13,7 @@
     ['roll', 'Перекат'], ['use', 'Построить / улучшить'], ['mute', 'Вкл/выкл звук'],
   ];
   const DEF = {
-    showStats: true, showItemInfo: true, showItems: true, showNames: true, shake: true,
+    showStats: true, showItemInfo: true, showItems: true, showNames: true, shake: true, vibrate: true,
     sfx: 80, music: 60,
   };
 

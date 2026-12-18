@@ -31,6 +31,14 @@
       }
       if (R.parts.length > 600) R.parts.splice(0, R.parts.length - 600);
     },
+    // «Сочность»: стоп-кадр, замедление и вспышка. В одиночной игре замирает и сам мир (см. main.js)
+    hitstop: 0, slow: 0, flash: 0, flashCol: '255,245,230',
+    stop(s) { R.hitstop = Math.max(R.hitstop, s); },
+    slowmo(s) { R.slow = Math.max(R.slow, s); },
+    flashOn(a, col) { R.flash = Math.max(R.flash, a); R.flashCol = col || '255,245,230'; },
+    timeK() { return R.hitstop > 0 ? 0 : R.slow > 0 ? 0.35 : 1; },
+    // Вибрация телефона (только сенсорный режим и если не выключена в настройках)
+    buzz(p) { try { if (G.Settings.data.vibrate && G.Touch && G.Touch.on && navigator.vibrate) navigator.vibrate(p); } catch (e) {} },
     ring(x, y, color, max = 60) { R.parts.push({ x, y, vx: 0, vy: 0, life: 0.45, max: 0.45, r: max, color, ring: true }); },
 
     // ---------- события от хоста ----------
@@ -42,7 +50,7 @@
         case 'eshoot': A.play('eshoot'); break;
         case 'pop': R.burst(ev.x, ev.y, 4, colOf(ev.c), 70, 0.25, 2.5); A.play('pop'); break;
         case 'hit':
-          if (ev.cr) { R.burst(ev.x, ev.y, 14, '#ffd36b', 200, 0.45, 3.5); R.ring(ev.x, ev.y, '#ffd36b', 30); A.play('hit', 0.7); }
+          if (ev.cr) { R.burst(ev.x, ev.y, 14, '#ffd36b', 200, 0.45, 3.5); R.ring(ev.x, ev.y, '#ffd36b', 30); A.play('hit', 0.7); R.shake = Math.max(R.shake, 3); R.stop(0.03); }
           else { R.burst(ev.x, ev.y, 6, colOf(ev.c), 140, 0.3, 3); A.play('hit'); }
           break;
         case 'boom':
@@ -60,16 +68,17 @@
           R.burst(ev.x, ev.y, big ? 80 : 16, col, big ? 300 : 160, big ? 1.2 : 0.55, big ? 6 : 4, 200);
           G.Art.splat(R.dc, ev.x, ev.y + 8, col, big ? 60 : 16);
           A.play('die', big ? 0.5 : 1);
-          if (big) { R.shake = Math.max(R.shake, 18); A.play('roar'); }
+          if (big) { R.shake = Math.max(R.shake, 18); A.play('roar'); R.stop(0.18); R.slowmo(1.4); R.flashOn(0.85); R.buzz([90, 40, 160]); }
+          else { R.stop(ev.ch ? 0.07 : 0.035); R.shake = Math.max(R.shake, ev.ch ? 7 : 2.5); if (ev.ch) R.ring(ev.x, ev.y, '#fff0c0', 50); }
           break;
         }
         case 'hurt':
           R.burst(ev.x, ev.y, 12, '#ff4060', 180, 0.5, 3.5, 150);
           G.Art.splat(R.dc, ev.x, ev.y + 10, '#a01830', 10);
           A.play('hurt');
-          if (me && ev.id === me.id) { me.kx = ev.kx; me.ky = ev.ky; R.shake = Math.max(R.shake, 9); R.hurtFlash = 0.35; }
+          if (me && ev.id === me.id) { me.kx = ev.kx; me.ky = ev.ky; R.shake = Math.max(R.shake, 11); R.hurtFlash = 0.35; R.stop(0.09); R.buzz(70); }
           break;
-        case 'down': R.burst(ev.x, ev.y, 20, G.PCOL[ev.s].main, 160, 0.8, 4, 100); A.play('down'); R.banner(G.t('{n} пал!', { n: G.PCOL[ev.s].name }), G.t('Встаньте рядом, чтобы поднять'), G.PCOL[ev.s].light, 2.2); break;
+        case 'down': R.burst(ev.x, ev.y, 20, G.PCOL[ev.s].main, 160, 0.8, 4, 100); A.play('down'); if (ev.s === R.mySlot) { R.slowmo(0.6); R.buzz([120, 60, 200]); } R.banner(G.t('{n} пал!', { n: G.PCOL[ev.s].name }), G.t('Встаньте рядом, чтобы поднять'), G.PCOL[ev.s].light, 2.2); break;
         case 'revive': R.ring(ev.x, ev.y, G.PCOL[ev.s].light, 70); R.burst(ev.x, ev.y, 20, G.PCOL[ev.s].light, 150, 0.7, 3); A.play('revive'); break;
         case 'bone': R.burst(ev.x, ev.y, 8, '#fff0c0', 100, 0.4, 2.5); A.play('bone'); break;
         case 'coin': R.burst(ev.x, ev.y, 8, '#ffd040', 100, 0.4, 2.5); A.play('coin'); break;
@@ -145,6 +154,7 @@
           R.banner(G.t('{n} вступает в культ!', { n: G.t(ev.n) }), G.t('Последователь ждёт вас в лагере'), '#efe0c0', 3); break;
         case 'win': A.play('win'); A.stopMusic(); break;
         case 'phase2': R.burst(ev.x, ev.y, 60, '#7ab8ff', 320, 1.2, 5, 60); R.shake = Math.max(R.shake, 14); A.play('roar');
+          R.stop(0.2); R.slowmo(1.0); R.flashOn(0.7, '200,225,255'); R.buzz([60, 40, 60, 40, 140]); A.startMusic('final');
           R.banner(G.t('Истинное пламя!'), G.t('Пастырь не сдаётся'), '#7ab8ff', 3); break;
         case 'deep': R.banner(G.t('Бесконечный спуск'), G.t('Чем глубже — тем больше костей'), '#c9a8ff', 3); break;
         case 'hard':
@@ -173,7 +183,10 @@
       R.ensureBg(lv);
 
       R.time = t;
-      R.shake = G.Settings.data.shake ? Math.max(0, R.shake - dt * 30) : 0;
+      // стоп-кадр и замедление идут по реальному времени, а частицы — по замедленному
+      const raw = dt; R.rawDt = raw;
+      if (R.hitstop > 0) { R.hitstop -= raw; dt *= 0.08; } else if (R.slow > 0) { R.slow -= raw; dt *= 0.35; }
+      R.shake = G.Settings.data.shake ? Math.max(0, R.shake - raw * 30) : 0;
       const sx = (Math.random() - 0.5) * R.shake, sy = (Math.random() - 0.5) * R.shake;
       c.save();
       c.translate(G.OX + sx, G.OY + sy);
@@ -435,6 +448,8 @@
       // затемнение при смене комнаты
       if (R.fade > 0) { c.fillStyle = `rgba(5,2,8,${R.fade})`; c.fillRect(0, 0, G.VW, G.VH); R.fade = Math.max(0, R.fade - dt * 4); }
 
+      // белая вспышка (смерть босса, вторая фаза)
+      if (R.flash > 0) { c.fillStyle = `rgba(${R.flashCol},${Math.min(1, R.flash) * 0.75})`; c.fillRect(0, 0, G.VW, G.VH); R.flash = Math.max(0, R.flash - (R.rawDt || 0.016) * 1.1); }
       // экран конца: итоги забега
       if (snap.st === 'over' || snap.st === 'win') R.runSummary(view, snap);
     },

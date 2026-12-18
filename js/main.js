@@ -260,7 +260,9 @@
     if (!App.world || App.mode !== 'game') return;
     const now = performance.now();
     if (!App.simLast) App.simLast = now;
-    App.simAcc += Math.min(0.25, (now - App.simLast) / 1000);
+    // в одиночной игре мир замирает на стоп-кадре и замедляется после смерти босса
+    const k = App.role === 'solo' ? G.Render.timeK() : 1;
+    App.simAcc += Math.min(0.25, (now - App.simLast) / 1000) * k;
     App.simLast = now;
     const step = 1 / 60;
     while (App.simAcc >= step) {
@@ -427,7 +429,7 @@
       App.lastInput = inp;
       me.a = Math.atan2(inp.ay, inp.ax);
       if (me.tp >= 0 && App.snap.st === 'play' && !((App.paused || G.Platform.adBusy) && App.role === 'solo')) {
-        const ev = G.movePlayer(me, inp, dt, App.solid, me.speed || 205);
+        const ev = G.movePlayer(me, inp, dt * (App.role === 'solo' ? G.Render.timeK() : 1), App.solid, me.speed || 205);
         if (ev === 'roll') G.Audio.play('roll');
       }
       if (App.role === 'client' && App.conn) {
@@ -486,6 +488,7 @@
     ['showItems', 'Собранные предметы', 'панель справа'],
     ['showNames', 'Имена игроков', 'над персонажами'],
     ['shake', 'Тряска экрана', 'при ударах и взрывах'],
+    ['vibrate', 'Вибрация', 'на телефоне при уроне'],
   ];
   function openSettings(from) {
     App.settingsFrom = from;
