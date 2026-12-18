@@ -26,7 +26,7 @@
 
   // ---------- UI ----------
   function show(id) {
-    if (id === 'menu') renderCampStats();
+    if (id === 'menu') { renderCampStats(); renderMenuExtras(); }
     for (const s of document.querySelectorAll('.screen')) s.classList.toggle('hidden', s.id !== id);
     $('overlay').classList.toggle('hidden', !id);
     fitScreens();
@@ -60,6 +60,29 @@
       `<span>&#x1F465; <b>${s.followers.length}</b> / ${G.MAX_FOLLOWERS} ${G.t('последователей')}</span>` +
       (s.best ? `<span>&#x1F3C6; ${G.t('рекорд: этаж {f}', { f: `<b>${s.best}</b>` })}</span>` : '');
     el.classList.remove('hidden');
+  }
+  // Подпись ежедневного забега и счётчик достижений в меню
+  function renderMenuExtras() {
+    if (!G.Store) return;
+    const s = G.Save.load(), b = G.Daily.bestToday(s), st = G.Daily.streak(s);
+    $('dailyInfo').textContent = (b ? G.t('сегодня: {r}', { r: b.win ? G.t('победа') : G.t('этаж {f}', { f: b.f }) }) : G.t('одна карта для всех, новая каждый день')) +
+      (st ? '  ·  ' + G.t('серия: {n} дн.', { n: st }) : '');
+    $('btnAch').textContent = '\u{1F3C5} ' + G.t('Достижения') + ' ' + G.achDone(s) + '/' + G.ACH.length;
+  }
+  function renderAch() {
+    const s = G.Save.load(), got = s.ach || [];
+    $('achSub').textContent = G.t('Получено {n} из {of}', { n: got.length, of: G.ACH.length });
+    $('achList').innerHTML = G.ACH.map((a) => {
+      const done = got.includes(a.id);
+      const rew = a.item ? G.t('Открывает артефакт: {n}', { n: G.t(G.ITEMS[a.item].name) }) : G.t('+{n} костей', { n: a.bones });
+      return `<div class="ach ${done ? 'done' : 'lock'}"><div class="ic">${done ? '&#x1F3C5;' : '&#x1F512;'}</div><div><b>${G.t(a.name)}</b><span>${G.t(a.desc)}</span><br><i>${rew}</i></div></div>`;
+    }).join('');
+  }
+  // Конец забега: в лагерь или сразу ещё раз (сначала — пауза под рекламу)
+  function runEndAct(again) {
+    const over = () => App.world && App.snap && (App.snap.st === 'over' || App.snap.st === 'win');
+    if (!over() || G.Platform.adBusy || App.role === 'client') return;
+    G.Platform.midgame(() => { if (over()) { if (again) App.world.again(); else App.world.goHub(); hostSync(true); } });
   }
 
   // Код комнаты из текста: сам код или ссылка-приглашение с ?room=… / room%3D…
@@ -112,13 +135,13 @@
   // ---------- Хост ----------
   function freeSlot() { for (let s = 0; s < G.MAX_PLAYERS; s++) if (!App.lobby.some((p) => p.slot === s)) return s; return -1; }
 
-  function startHosting(solo) {
+  function startHosting(solo, daily) {
     App.name = getName();
     App.role = solo ? 'solo' : 'host';
     App.myId = HOST_ID;
     App.lobby = [{ id: HOST_ID, name: App.name, slot: 0 }];
     App.conns.clear();
-    if (solo) { startGame(); return; }
+    if (solo) { startGame(daily); return; }
     App.code = G.genCode();
     setStatus(G.t('Создаём комнату…'));
     G.Net.host(App.code, App.transport, {
@@ -219,10 +242,11 @@
     }
   }, 2000);
 
-  function startGame() {
+  function startGame(daily) {
     const w = App.world = new G.World(Math.floor(Math.random() * 1e9), G.Save.load());
     for (const p of App.lobby) w.addPlayer(p.id, p.name, p.slot);
     w.genHub();
+    if (daily) { w.events = w.events.filter((e) => e.k === 'ach'); w.startRun(true); }
     App.lastRev = -1;
     broadcast({ t: 'start' });
     beginPlay();
@@ -431,6 +455,10 @@
     } else {
       G.Render.title(App.t);
     }
+    // кнопки итогов забега — только у того, кто управляет миром
+    const endUi = App.mode === 'game' && App.role !== 'client' && App.snap && (App.snap.st === 'over' || App.snap.st === 'win') &&
+      $('overlay').classList.contains('hidden') && !G.Platform.adBusy;
+    if ($('runEnd').classList.contains('hidden') === !!endUi) $('runEnd').classList.toggle('hidden', !endUi);
     // сайт площадки должен знать, когда идёт сама игра (не меню, не пауза, не итоги забега)
     G.Platform.setPlaying(App.mode === 'game' && !App.paused && $('overlay').classList.contains('hidden') &&
       !!App.snap && (App.snap.st === 'play' || App.snap.st === 'hub'));
@@ -578,7 +606,7 @@
       }
     };
     G.onLang(() => {
-      renderLang(); renderHelp(); setTransport(App.transport); renderCampStats();
+      renderLang(); renderHelp(); setTransport(App.transport); renderCampStats(); renderMenuExtras();
       if (!$('lobby').classList.contains('hidden')) renderLobby();
       if (!$('settings').classList.contains('hidden')) buildSettings();
       G.Render.bgKey = '';
@@ -609,6 +637,12 @@
     $('btnToLobby').onclick = () => { App.paused = false; returnToLobby(); };
     $('btnQuit').onclick = () => { App.paused = false; backToMenu(); };
     $('btnOnline').onclick = () => { setStatus(''); show('online'); };
+    $('btnDaily').onclick = () => { G.Audio.resume(); goFull(); startHosting(true, true); };
+    $('btnAch').onclick = () => { renderAch(); show('achs'); };
+    $('btnAchBack').onclick = () => show('menu');
+    // фокус снимаем, иначе Enter «нажмёт» кнопку ещё раз
+    $('btnRunHub').onclick = (e) => { e.currentTarget.blur(); runEndAct(false); };
+    $('btnRunAgain').onclick = (e) => { e.currentTarget.blur(); runEndAct(true); };
     $('btnOnlineBack').onclick = () => { setStatus(''); show('menu'); };
     $('btnSettings').onclick = () => openSettings('menu');
     $('btnPauseSettings').onclick = () => openSettings('pause');
@@ -620,6 +654,7 @@
       if (G.Input.typing) return;
       if (e.code === 'Escape' && !$('settings').classList.contains('hidden')) { closeSettings(); return; }
       if (e.code === 'Escape' && App.mode === 'menu' && !$('online').classList.contains('hidden')) { setStatus(''); show('menu'); return; }
+      if (e.code === 'Escape' && App.mode === 'menu' && !$('achs').classList.contains('hidden')) { show('menu'); return; }
       if (e.code === 'Escape' && App.mode === 'game') {
         const open = !$('pause').classList.contains('hidden') && !$('overlay').classList.contains('hidden');
         if (open) { App.paused = false; show(null); }
@@ -630,10 +665,9 @@
         }
       }
       if (e.code === G.Settings.data.keys.mute) toast(G.t(G.Audio.toggleMute() ? 'Звук выключен' : 'Звук включён'));
-      if (e.code === 'Enter' && App.mode === 'game' && App.world && App.snap && (App.snap.st === 'over' || App.snap.st === 'win') && !G.Platform.adBusy) {
-        // конец забега — логичная пауза для рекламы; в лагерь возвращаемся после неё
-        G.Platform.midgame(() => { if (App.world && App.snap && (App.snap.st === 'over' || App.snap.st === 'win')) { App.world.goHub(); hostSync(true); } });
-      }
+      // конец забега — логичная пауза для рекламы; Enter — в лагерь, R — сразу новый забег
+      if (App.mode === 'game' && e.code === 'Enter') runEndAct(false);
+      if (App.mode === 'game' && e.code === 'KeyR' && !e.repeat) runEndAct(true);
     });
 
     show('menu');

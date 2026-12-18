@@ -68,7 +68,7 @@
   // ---------- Сохранение (у хоста) ----------
   G.Save = {
     KEY: 'rogatiki.save.v1',
-    blank() { return { bones: 0, up: {}, followers: [], runs: 0, best: 0, wins: 0 }; },
+    blank() { return { bones: 0, up: {}, followers: [], runs: 0, best: 0, wins: 0, kills: 0, bossKills: 0, secrets: 0, ach: [], daily: null }; },
     load() { try { return Object.assign(this.blank(), JSON.parse(G.Store.getItem(this.KEY)) || {}); } catch (e) { return this.blank(); } },
     write(s) { try { G.Store.setItem(this.KEY, JSON.stringify(s)); } catch (e) {} },
   };
@@ -235,6 +235,8 @@
       });
       this.portalT = 0;
       this.ev({ k: 'hub' });
+      this.rs = null;
+      this.checkAch(); // старые сохранения: выдать уже заслуженное
       if (this.afterRun) {
         this.afterRun = false;
         const per = 1 + this.upLvl('shrine');
@@ -246,9 +248,11 @@
       }
     }
 
-    startRun() {
+    startRun(daily) {
       this.scene = 'run';
-      this.seed = (Math.random() * 1e9) >>> 0;
+      // ежедневный забег: у всех в этот день одна и та же карта
+      this.seed = daily ? G.Daily.seed(G.Daily.today()) : (Math.random() * 1e9) >>> 0;
+      this.rs = { t0: this.time, kills: 0, items: 0, rooms: 0, bossHit: false, nohit: false, daily: !!daily, newAch: [] };
       this.floor = 1; this.usedItems = []; this.runReward = null; this.state = 'play';
       this.followers = [];
       for (const p of this.players) { this.resetPlayer(p); p.coins = 2 * this.workers('luck'); }
@@ -264,12 +268,34 @@
       this.save.runs++;
       this.save.best = Math.max(this.save.best, this.floor);
       if (win) this.save.wins++;
+      const rs = this.rs || { kills: 0, items: 0, rooms: 0, t0: this.time, newAch: [] };
+      rs.time = this.time - rs.t0; rs.won = !!win;
+      let daily = null;
+      if (rs.daily) daily = G.Daily.record(this.save, { win: !!win, f: this.floor, k: rs.kills, t: Math.round(rs.time) });
+      this.checkAch();
       G.Save.write(this.save);
-      this.runReward = { collected, bonus, floor: this.floor };
+      this.runReward = { collected, bonus, floor: this.floor, win: !!win, time: Math.round(rs.time), kills: rs.kills, items: rs.items, rooms: rs.rooms,
+        ach: rs.newAch.slice(), daily: daily && { rec: daily.rec, streak: daily.streak, f: daily.best.f, k: daily.best.k, w: daily.best.win ? 1 : 0 } };
       this.afterRun = true;
     }
 
     goHub() { this.genHub(); this.rev++; }
+    // «Ещё раз»: через лагерь (подношения последователей) сразу в новый забег того же вида
+    again() { const d = this.rs && this.rs.daily; this.genHub(); this.startRun(d); this.rev++; }
+
+    // Проверить достижения; новые — в сохранение, награда сразу
+    checkAch() {
+      const s = this.save; s.ach = s.ach || [];
+      let got = false;
+      for (const a of G.ACH) {
+        if (s.ach.includes(a.id) || !a.ok(s, this.rs)) continue;
+        s.ach.push(a.id); got = true;
+        if (a.bones) s.bones += a.bones;
+        if (this.rs && this.scene === 'run') this.rs.newAch.push(a.id);
+        this.ev({ k: 'ach', id: a.id });
+      }
+      if (got) G.Save.write(this.save);
+    }
 
     nearFollower(p) {
       let best = null, bd = 36;
@@ -545,7 +571,7 @@
     }
 
     // Артефакты, которых ещё не было в этом забеге (с учётом библиотеки)
-    itemPool() { return ITEM_IDS.filter((id) => (G.ITEMS[id].tier || 0) <= this.upLvl('library')); }
+    itemPool() { const a = this.save.ach || []; return ITEM_IDS.filter((id) => (G.ITEMS[id].tier || 0) <= this.upLvl('library') && (!G.ITEMS[id].ach || a.includes(G.ITEMS[id].ach))); }
     freshItems(n, r = Math.random) {
       const pool = this.itemPool();
       const used = new Set(this.usedItems || []);
@@ -572,7 +598,7 @@
       this.solid = G.makeSolid(rm.grid, this.isOpen(), false);
       this.solidFly = G.makeSolid(rm.grid, this.isOpen(), true);
       this.rev++;
-      if (!quiet) this.ev({ k: 'secret', x: D.tx * T + T / 2, y: D.ty * T + T / 2 });
+      if (!quiet) { this.ev({ k: 'secret', x: D.tx * T + T / 2, y: D.ty * T + T / 2 }); this.save.secrets = (this.save.secrets || 0) + 1; this.checkAch(); }
     }
     hitWall(tx, ty, n = 1) {
       const rm = this.room;
@@ -634,7 +660,7 @@
       this.boss = null;
       if (!rm.cleared) {
         for (const s of rm.spawns) this.spawnEnemy(s.ty, s.x, s.y, 0.7, s.ch);
-        if (rm.type === 'boss') { this.ev({ k: 'boss', n: EDEF[rm.spawns[0].ty].name }); }
+        if (rm.type === 'boss') { this.ev({ k: 'boss', n: EDEF[rm.spawns[0].ty].name }); if (this.rs) this.rs.bossHit = false; }
         if (rm.waves) this.ev({ k: 'wave', n: 1, of: rm.waves.length });
       }
       if (fromDir && rm.secret && rm.secret[fromDir] !== undefined) this.openSecret(fromDir, true); // вышли из тайной комнаты
@@ -950,6 +976,7 @@
       if (p.inv > 0 || p.rolling || p.downed || p.off || this.state !== 'play') return;
       p.hp -= dmg;
       p.inv = 1.0;
+      if (this.rs && this.room && this.room.type === 'boss') this.rs.bossHit = true;
       const a = Math.atan2(p.y - sy, p.x - sx);
       this.ev({ k: 'hurt', id: p.id, x: p.x, y: p.y, kx: Math.cos(a) * 420, ky: Math.sin(a) * 420 });
       if (p.hp <= 0) {
@@ -1356,7 +1383,16 @@
           this.ev({ k: 'heal', x: killer.x, y: killer.y });
         }
       }
-      if (d.boss) { this.boss = null; return; }
+      this.save.kills = (this.save.kills || 0) + 1;
+      if (this.rs) this.rs.kills++;
+      if (d.boss) {
+        this.boss = null;
+        this.save.bossKills = (this.save.bossKills || 0) + 1;
+        if (this.rs && !this.rs.bossHit) this.rs.nohit = true;
+        this.checkAch();
+        return;
+      }
+      if (this.rs && this.rs.kills % 20 === 0) this.checkAch();
       if (e.ty === 'splitter') for (let i = 0; i < 2; i++) {
         const s = this.spawnEnemy('spore', e.x + (i ? 12 : -12), e.y, 0, 0);
         s.t = 0.3; s.st = 'i';
@@ -1379,6 +1415,7 @@
       const rm = this.room;
       rm.cleared = true;
       this.rev++;
+      if (this.rs) this.rs.rooms++;
       this.ev({ k: 'clear' });
       const cx = 9 * T + T / 2, cy = 5 * T + T / 2;
       if (rm.type === 'boss') {
@@ -1453,6 +1490,7 @@
             pd.taken = true;
             p.items.push(pd.item);
             G.ITEMS[pd.item].apply(p.stats, p);
+            if (this.rs) { this.rs.items++; this.checkAch(); }
             this.ev({ k: 'item', id: p.id, s: p.slot, item: pd.item, x: pd.x, y: pd.y });
             this.rev++;
             break;
@@ -1467,6 +1505,7 @@
             cg.freed = true;
             if (this.save.followers.length < G.MAX_FOLLOWERS) { this.save.followers.push(cg.f); G.Save.write(this.save); }
             this.ev({ k: 'rescue', n: cg.f.name, x: cg.x, y: cg.y });
+            this.checkAch();
             this.rev++;
             break;
           }

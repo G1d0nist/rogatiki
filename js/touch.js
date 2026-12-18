@@ -113,7 +113,7 @@
         if (e.pointerType === 'mouse') return;
         e.preventDefault();
         if (G.Audio) G.Audio.resume();
-        if (T.runOver()) { T.key('Enter'); return; }
+        if (T.runOver()) return; // в конце забега — кнопки «В лагерь» / «Ещё раз»
         const s = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
         if (e.clientX < innerWidth / 2) { if (!T.move) T.move = s; }
         else if (!T.aim) T.aim = s;

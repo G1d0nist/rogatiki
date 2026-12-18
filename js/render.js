@@ -144,6 +144,11 @@
         case 'rescue': R.ring(ev.x, ev.y, '#ffd36b', 80); R.burst(ev.x, ev.y, 30, '#f4f0ff', 180, 0.8, 3); A.play('revive');
           R.banner(G.t('{n} вступает в культ!', { n: G.t(ev.n) }), G.t('Последователь ждёт вас в лагере'), '#efe0c0', 3); break;
         case 'win': A.play('win'); A.stopMusic(); break;
+        case 'ach': {
+          const H = G.ACH.find((x) => x.id === ev.id);
+          if (H) { R.banner(G.t('Достижение: {n}', { n: G.t(H.name) }), H.item ? G.t('Открыт артефакт: {n}', { n: G.t(G.ITEMS[H.item].name) }) : G.t('+{n} костей', { n: H.bones }), '#8aff9a', 3.4); A.play('clear'); }
+          break;
+        }
       }
     },
 
@@ -423,23 +428,61 @@
       // затемнение при смене комнаты
       if (R.fade > 0) { c.fillStyle = `rgba(5,2,8,${R.fade})`; c.fillRect(0, 0, G.VW, G.VH); R.fade = Math.max(0, R.fade - dt * 4); }
 
-      // экран конца
-      if (snap.st === 'over' || snap.st === 'win') {
-        c.fillStyle = 'rgba(5,2,8,0.7)'; c.fillRect(0, 0, G.VW, G.VH);
-        c.font = 'bold 56px "Trebuchet MS", sans-serif'; c.textAlign = 'center';
-        c.lineWidth = 8; c.strokeStyle = G.OUT;
-        const txt = G.t(snap.st === 'win' ? 'ПОБЕДА!' : 'ВСЕ ПАЛИ');
-        c.strokeText(txt, G.VW / 2, G.VH / 2 - 20);
-        c.fillStyle = snap.st === 'win' ? '#ffd36b' : '#ff6070'; c.fillText(txt, G.VW / 2, G.VH / 2 - 20);
-        c.font = '20px "Trebuchet MS", sans-serif'; c.fillStyle = '#efe0c0';
-        c.fillText(snap.st === 'win' ? G.t('Пастырь Свечей повержен. Культ свободен!') : G.t('Дошли до этажа {f}', snap), G.VW / 2, G.VH / 2 + 20);
-        if (snap.rw) {
-          c.fillStyle = '#ffd36b';
-          c.fillText(G.t('Собрано костей: {n}', { n: snap.rw.collected }) + (snap.rw.bonus ? G.t('  ·  бонус за глубину: +{n}', { n: snap.rw.bonus }) : ''), G.VW / 2, G.VH / 2 + 52);
-          c.fillStyle = '#efe0c0';
+      // экран конца: итоги забега
+      if (snap.st === 'over' || snap.st === 'win') R.runSummary(view, snap);
+    },
+
+    runSummary(view, snap) {
+      const c = R.c, rw = snap.rw, win = snap.st === 'win', cx = G.VW / 2;
+      R.banners.length = 0; // всё важное (достижения) уже есть в итогах
+      c.fillStyle = 'rgba(5,2,8,0.78)'; c.fillRect(0, 0, G.VW, G.VH);
+      c.textAlign = 'center';
+      const txt = G.t(win ? 'ПОБЕДА!' : 'ВСЕ ПАЛИ');
+      let y = rw && rw.ach && rw.ach.length ? 96 : 120;
+      c.font = 'bold 52px "Trebuchet MS", sans-serif'; c.lineWidth = 8; c.strokeStyle = G.OUT;
+      c.strokeText(txt, cx, y); c.fillStyle = win ? '#ffd36b' : '#ff6070'; c.fillText(txt, cx, y);
+      y += 34;
+      c.font = '19px "Trebuchet MS", sans-serif'; c.fillStyle = '#efe0c0';
+      c.fillText(win ? G.t('Пастырь Свечей повержен. Культ свободен!') : G.t('Дошли до этажа {f}', snap), cx, y);
+      if (rw) {
+        if (rw.daily) {
+          y += 30; c.font = 'bold 17px "Trebuchet MS", sans-serif'; c.fillStyle = '#c9a8ff';
+          const bd = rw.daily;
+          c.fillText(G.t('Ежедневный забег') + '  ·  ' + G.t('серия: {n} дн.', { n: bd.streak }) + '  ·  ' +
+            (bd.rec ? G.t('новый рекорд дня!') : G.t('рекорд дня: {r}', { r: bd.w ? G.t('победа') : G.t('этаж {f}', { f: bd.f }) })), cx, y);
         }
-        c.fillText(G.t(view.isHost ? (G.Touch && G.Touch.on ? 'Коснитесь экрана, чтобы вернуться в лагерь' : 'Enter — вернуться в лагерь') :'Ждём, пока хост вернёт всех в лагерь…'), G.VW / 2, G.VH / 2 + 92);
+        // плитки со статистикой
+        const tiles = [
+          ['\u23F1', G.fmtTime(rw.time || 0), G.t('время')],
+          ['\u2620', rw.kills || 0, G.t('врагов')],
+          ['\u2728', rw.items || 0, G.t('артефактов')],
+          ['\u{1F6AA}', rw.rooms || 0, G.t('комнат')],
+          ['\u{1F9B4}', '+' + (rw.collected + rw.bonus), G.t('костей')],
+        ];
+        const tw = 132, th = 84, gap = 12, x0 = cx - (tiles.length * tw + (tiles.length - 1) * gap) / 2;
+        y += 24;
+        tiles.forEach((tl, i) => {
+          const x = x0 + i * (tw + gap);
+          c.fillStyle = 'rgba(20,12,28,0.95)'; G.Art.rr(c, x, y, tw, th, 12); c.fill();
+          c.strokeStyle = '#4a3552'; c.lineWidth = 2; c.stroke();
+          c.font = '20px "Segoe UI Emoji", sans-serif'; c.fillStyle = '#efe0c0'; c.fillText(tl[0], x + tw / 2, y + 26);
+          c.font = 'bold 24px "Trebuchet MS", sans-serif'; c.fillStyle = '#ffd36b'; c.fillText(String(tl[1]), x + tw / 2, y + 54);
+          c.font = '13px "Trebuchet MS", sans-serif'; c.fillStyle = '#b9a6c4'; c.fillText(tl[2], x + tw / 2, y + 74);
+        });
+        y += th + 12;
+        if (rw.bonus) { c.font = '15px "Trebuchet MS", sans-serif'; c.fillStyle = '#b9a6c4'; c.fillText(G.t('Собрано костей: {n}', { n: rw.collected }) + G.t('  ·  бонус за глубину: +{n}', { n: rw.bonus }), cx, y + 8); y += 22; }
+        // новые достижения
+        for (const id of (rw.ach || []).slice(0, 3)) {
+          const H = G.ACH.find((x) => x.id === id);
+          if (!H) continue;
+          y += 26; c.font = 'bold 16px "Trebuchet MS", sans-serif'; c.fillStyle = '#8aff9a';
+          c.fillText('\u{1F3C5} ' + G.t(H.name) + '  —  ' + (H.item ? G.t('Открыт артефакт: {n}', { n: G.t(G.ITEMS[H.item].name) }) : G.t('+{n} костей', { n: H.bones })), cx, y);
+        }
       }
+      // кнопки — DOM (#runEnd); здесь подсказка клавиш или ожидание хоста
+      c.font = '17px "Trebuchet MS", sans-serif'; c.fillStyle = '#b9a6c4';
+      if (!view.isHost) c.fillText(G.t('Ждём, пока хост вернёт всех в лагерь…'), cx, G.VH - 60);
+      else if (!(G.Touch && G.Touch.on)) c.fillText(G.t('Enter — в лагерь  ·  R — ещё раз'), cx, y + 44);
     },
 
     hubPrompts(view, snap, lv, t) {

@@ -37,6 +37,16 @@
   .seg { display: flex; border-radius: 10px; overflow: hidden; border: 2px solid #4a3552; }
   .seg button { flex: 1; border: none; border-radius: 0; box-shadow: none; background: #1a1122; font-size: 14px; padding: 8px; color: #b9a6c4; }
   .seg button.on { background: #4a3552; color: #ffd36b; }
+  #runEnd { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc((100vh - min(100vh, 100vw / 1.5)) / 2 + 4vh); display: flex; gap: 14px; z-index: 6; }
+  #runEnd button { min-width: 170px; }
+  #btnAch { white-space: nowrap; font-size: 15px; padding-left: 8px; padding-right: 8px; }
+  #btnDaily small { display: block; font-size: 12px; font-weight: normal; color: #e8dcff; margin-top: 2px; }
+  .violet { background: #6a3f9a; }
+  #achList { text-align: left; max-height: 56vh; overflow-y: auto; margin: 8px 0 4px; display: flex; flex-direction: column; gap: 6px; }
+  .ach { display: flex; gap: 10px; align-items: center; background: rgba(0,0,0,0.3); border: 2px solid #2e2138; border-radius: 10px; padding: 7px 10px; }
+  .ach .ic { font-size: 22px; width: 28px; text-align: center; }
+  .ach b { display: block; font-size: 15px; } .ach span { font-size: 12px; color: #b9a6c4; } .ach i { font-style: normal; color: #8aff9a; font-size: 12px; }
+  .ach.lock { opacity: 0.55; } .ach.lock b { color: #b9a6c4; } .ach.done b { color: #ffd36b; }
   .hint { font-size: 12px; color: #8c7a98; margin-top: 6px; min-height: 16px; }
   #menuStatus { color: #ff8a8a; min-height: 20px; margin-top: 12px; font-size: 14px; }
   .help { font-size: 12.5px; color: #9a88a6; margin-top: 16px; line-height: 1.6; text-align: left; background: rgba(0,0,0,0.25); padding: 10px 12px; border-radius: 10px; }
@@ -96,6 +106,7 @@
   <div class="tBtn" id="tUse">&#x270B;</div>
   <div class="tBtn" id="tPause">&#10074;&#10074;</div>
 </div>
+<div id="runEnd" class="hidden"><button id="btnRunHub" data-i18n>В лагерь</button><button class="gold" id="btnRunAgain" data-i18n>Ещё раз</button></div>
 <div id="tRotate" class="hidden"><b>&#x1F4F1;&#x21BA;</b><span data-i18n>Поверните телефон горизонтально</span></div>
 
 <div id="overlay">
@@ -108,9 +119,21 @@
     <div id="campStats" class="hidden"></div>
     <div class="col">
       <button class="gold big" id="btnSolo" data-i18n>Играть одному</button>
+      <button class="violet" id="btnDaily"><span data-i18n>Ежедневный забег</span><small id="dailyInfo"></small></button>
       <button class="primary big" id="btnOnline" data-i18n>Играть с друзьями</button>
     </div>
-    <button id="btnSettings" style="width:100%;margin-top:22px" data-i18n>Настройки</button>
+    <div class="row" style="margin-top:18px">
+      <button id="btnAch"></button>
+      <button id="btnSettings" data-i18n>Настройки</button>
+    </div>
+  </div>
+
+  <!-- Достижения -->
+  <div class="screen hidden" id="achs">
+    <h1 style="font-size:34px" data-i18n>Достижения</h1>
+    <div class="sub" id="achSub"></div>
+    <div id="achList"></div>
+    <button id="btnAchBack" style="width:100%;margin-top:12px" data-i18n>Назад</button>
   </div>
 
   <!-- Игра с друзьями -->
@@ -198,6 +221,7 @@
 <script src="js/art_foes.js"></script>
 <script src="js/art_camp.js"></script>
 <script src="js/world.js"></script>
+<script src="js/progress.js"></script>
 <script src="js/render.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/tutorial.js"></script>
