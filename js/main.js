@@ -340,6 +340,7 @@
   }
 
   function backToMenu() {
+    const wasOnline = App.role === 'host' || App.role === 'client';
     App.reconnecting = false; App.attempt = (App.attempt || 0) + 1;
     if (App.role === 'client' && App.conn) { const c = App.conn; App.conn = null; c.send({ t: 'leave' }); c.close(); }
     G.Net.shutdown();
@@ -347,7 +348,8 @@
     App.role = null; App.mode = 'menu'; App.world = null; App.conn = null; App.conns.clear();
     App.lv = null; App.snap = null;
     G.Audio.stopMusic();
-    show('menu');
+    // из сетевой игры возвращаемся на экран «Играть с друзьями» — можно сразу создать новую комнату
+    show(wasOnline ? 'online' : 'menu');
   }
 
   function returnToLobby() {
@@ -431,7 +433,7 @@
   ];
   function openSettings(from) {
     App.settingsFrom = from;
-    buildSettings();
+    buildSettings(); renderHelp();
     show('settings');
   }
   function closeSettings() {
@@ -556,6 +558,8 @@
     $('btnResume').onclick = () => { App.paused = false; show(null); };
     $('btnToLobby').onclick = () => { App.paused = false; returnToLobby(); };
     $('btnQuit').onclick = () => { App.paused = false; backToMenu(); };
+    $('btnOnline').onclick = () => { setStatus(''); show('online'); };
+    $('btnOnlineBack').onclick = () => { setStatus(''); show('menu'); };
     $('btnSettings').onclick = () => openSettings('menu');
     $('btnPauseSettings').onclick = () => openSettings('pause');
     $('btnSetBack').onclick = closeSettings;
@@ -565,6 +569,7 @@
     addEventListener('keydown', (e) => {
       if (G.Input.typing) return;
       if (e.code === 'Escape' && !$('settings').classList.contains('hidden')) { closeSettings(); return; }
+      if (e.code === 'Escape' && App.mode === 'menu' && !$('online').classList.contains('hidden')) { setStatus(''); show('menu'); return; }
       if (e.code === 'Escape' && App.mode === 'game') {
         const open = !$('pause').classList.contains('hidden') && !$('overlay').classList.contains('hidden');
         if (open) { App.paused = false; show(null); }
@@ -587,11 +592,11 @@
     const joinCode = (code) => {
       if (App.role) backToMenu();
       setTransport('online');
-      $('codeInput').value = code; G.Audio.resume(); joinRoom();
+      $('codeInput').value = code; show('online'); G.Audio.resume(); joinRoom();
     };
     G.Platform.onJoinRoom(joinCode);
     if (G.Platform.inviteRoom) joinCode(G.Platform.inviteRoom);
-    else if (G.Platform.instant) { setTransport('online'); startHosting(false); }
+    else if (G.Platform.instant) { setTransport('online'); show('online'); startHosting(false); }
     requestAnimationFrame(loop);
   }
 

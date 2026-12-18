@@ -22,6 +22,9 @@
   button:hover { filter: brightness(1.15); }
   button:active { transform: translateY(3px); box-shadow: 0 1px 0 #1b1024; }
   .primary { background: #c0392b; }
+  button.big { font-size: 21px; padding: 15px 16px; }
+  .divider { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; color: #8c7a98; font-size: 13px; }
+  .divider::before, .divider::after { content: ''; flex: 1; height: 2px; background: #2e2138; }
   .gold { background: #b8862b; }
   .row { display: flex; gap: 10px; margin-top: 12px; }
   .row > * { flex: 1; }
@@ -99,21 +102,27 @@
     <label for="nameInput" data-i18n>Ваше имя</label>
     <input id="nameInput" maxlength="20" placeholder="Рогатик" data-i18n-ph>
     <div class="col">
-      <button class="gold" id="btnSolo" data-i18n>Играть одному</button>
-      <button class="primary" id="btnHost" data-i18n>Создать комнату для друзей</button>
+      <button class="gold big" id="btnSolo" data-i18n>Играть одному</button>
+      <button class="primary big" id="btnOnline" data-i18n>Играть с друзьями</button>
     </div>
-    <label for="codeInput" data-i18n>Код комнаты друга</label>
+    <button id="btnSettings" style="width:100%;margin-top:22px" data-i18n>Настройки</button>
+  </div>
+
+  <!-- Игра с друзьями -->
+  <div class="screen hidden" id="online">
+    <h1 style="font-size:34px" data-i18n>Играть с друзьями</h1>
+    <div class="sub" data-i18n>До 4 игроков онлайн — по коду комнаты или ссылке</div>
+    <button class="primary big" id="btnHost" style="width:100%" data-i18n>Создать комнату</button>
+    <div class="divider"><span data-i18n>или войдите в комнату друга</span></div>
     <div class="row" style="margin-top:0">
-      <input id="codeInput" maxlength="6" placeholder="ABCDE" style="text-transform:uppercase; letter-spacing:4px; flex:2">
+      <input id="codeInput" maxlength="6" placeholder="ABCDE" autocomplete="off" style="text-transform:uppercase; letter-spacing:4px; flex:2">
       <button id="btnJoin" data-i18n>Войти</button>
     </div>
     <label class="pc-only" data-i18n>Сеть</label>
     <div class="seg pc-only"><button id="tOnline" data-i18n>Интернет</button><button id="tLocal" data-i18n>Тест на этом ПК</button></div>
     <div class="hint pc-only" id="transportHint"></div>
     <div id="menuStatus"></div>
-    <button id="btnSettings" style="width:100%;margin-top:4px" data-i18n>Настройки</button>
-    <div class="seg" id="langSeg" style="margin-top:10px"></div>
-    <div class="help" id="menuHelp"></div>
+    <button id="btnOnlineBack" style="width:100%;margin-top:4px" data-i18n>Назад</button>
   </div>
 
   <!-- Лобби -->
@@ -133,6 +142,10 @@
   <!-- Настройки -->
   <div class="screen hidden wide" id="settings">
     <h1 style="font-size:34px;text-align:center" data-i18n>Настройки</h1>
+    <h3 data-i18n>Язык</h3>
+    <div class="seg" id="langSeg"></div>
+    <h3 data-i18n>Как играть</h3>
+    <div class="help" id="menuHelp" style="margin-top:0"></div>
     <h3 data-i18n>Интерфейс</h3>
     <div id="setToggles" class="toggles"></div>
     <h3 data-i18n>Звук</h3>
