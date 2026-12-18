@@ -470,6 +470,13 @@
   }
   function renderHelp() {
     const S = G.Settings, t = G.t;
+    if (G.Touch && G.Touch.on) {
+      $('menuHelp').innerHTML =
+        `<b>${t('Левая половина экрана')}</b> — ${t('ходить')} · <b>${t('правая')}</b> — ${t('стрелять (без движения пальца — автоприцел)')}<br>` +
+        `<b>&#x21BB; ${t('перекат')}</b> — ${t('неуязвимость')} · <b>&#x270B;</b> — ${t('построить / улучшить')} · <b>&#10074;&#10074;</b> — ${t('меню')}<br>` +
+        `${t('Павшего товарища поднимают, встав рядом.')}`;
+      return;
+    }
     $('menuHelp').innerHTML =
       `<b>${S.k('up')}${S.k('left')}${S.k('down')}${S.k('right')}</b> — ${t('ходить')} · <b>${t('мышь')}</b> ${t('или')} <b>${S.k('shootUp')}${S.k('shootLeft')}${S.k('shootDown')}${S.k('shootRight')}</b> — ${t('стрелять')} · ` +
       `<b>${S.k('roll')} / ${t('ПКМ')}</b> — ${t('перекат (неуязвимость)')} · <b>${S.k('use')}</b> — ${t('построить / улучшить')}<br>` +
@@ -525,9 +532,20 @@
       G.Render.bgKey = '';
     });
 
-    $('btnSolo').onclick = () => { G.Audio.resume(); startHosting(true); };
-    $('btnHost').onclick = () => { G.Audio.resume(); startHosting(false); };
-    $('btnJoin').onclick = () => { G.Audio.resume(); joinRoom(); };
+    // на телефоне вне CrazyGames (там полноэкранный режим даёт сам сайт) разворачиваем игру на весь экран
+    const goFull = () => {
+      if (!G.Touch.on || G.Platform.name === 'crazygames' || document.fullscreenElement) return;
+      const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (!f) return;
+      try {
+        const r = f.call(el, { navigationUI: 'hide' });
+        if (r && r.then) r.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {});
+      } catch (e) {}
+    };
+    G.Touch.onChange = () => renderHelp();
+    $('btnSolo').onclick = () => { G.Audio.resume(); goFull(); startHosting(true); };
+    $('btnHost').onclick = () => { G.Audio.resume(); goFull(); startHosting(false); };
+    $('btnJoin').onclick = () => { G.Audio.resume(); goFull(); joinRoom(); };
     $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(); });
     $('btnStart').onclick = () => { if (App.role === 'host') startGame(); };
     $('btnLeave').onclick = () => backToMenu();

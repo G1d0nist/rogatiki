@@ -54,7 +54,8 @@
       if (code.startsWith('Numpad')) return 'Num ' + code.slice(6);
       return code;
     },
-    k(action) { return S.keyName(S.data.keys[action]); },
+    // на сенсорном экране «действие» — это кнопка с ладонью
+    k(action) { return action === 'use' && G.Touch && G.Touch.on ? '✋' : S.keyName(S.data.keys[action]); },
   };
   S.load();
 })(window.G);

@@ -109,8 +109,13 @@
     if (lv.room.type === 'start') {
       c.save(); c.globalAlpha = 0.35; c.fillStyle = '#efe0c0'; c.font = 'bold 26px "Trebuchet MS", sans-serif'; c.textAlign = 'center';
       const S = G.Settings;
+      if (G.Touch && G.Touch.on) {
+        c.fillText(G.t('Слева — ходить · справа — стрелять'), W / 2, H / 2 + 70);
+        c.fillText(G.t('Кнопка «перекат» — неуязвимость'), W / 2, H / 2 + 104);
+      } else {
       c.fillText(`${S.k('up')}${S.k('left')}${S.k('down')}${S.k('right')} — ` + G.t('ходить · мышь / {s} — стрелять', { s: `${S.k('shootUp')}${S.k('shootLeft')}${S.k('shootDown')}${S.k('shootRight')}` }), W / 2, H / 2 + 70);
       c.fillText(G.t('{k} / ПКМ — перекат', { k: S.k('roll') }), W / 2, H / 2 + 104);
+      }
       c.restore();
     }
 

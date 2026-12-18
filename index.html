@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Рогатики — кооп в подземелье</title>
 <style>
   * { box-sizing: border-box; }
@@ -56,11 +56,40 @@
   @keyframes blink { to { filter: brightness(1.5); } }
   #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(30px); background: rgba(20,12,28,0.95); border: 2px solid #4a3552;
     padding: 10px 18px; border-radius: 12px; opacity: 0; transition: all .25s; pointer-events: none; font-size: 15px; }
+  /* Сенсорное управление */
+  body.touch, body.touch #game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.touch .pc-only { display: none !important; }
+  body:not(.touch) .touch-only { display: none !important; }
+  #touch { position: fixed; inset: 0; touch-action: none; -webkit-tap-highlight-color: transparent; }
+  .tBase, .tKnob { position: absolute; display: none; border-radius: 50%; pointer-events: none; }
+  .tBase { border: 3px solid rgba(239,224,192,0.35); background: rgba(20,12,28,0.25); }
+  .tKnob { background: rgba(239,224,192,0.45); border: 3px solid rgba(27,16,36,0.6); }
+  #tAimBase { border-color: rgba(255,120,110,0.4); } #tAimKnob { background: rgba(255,120,110,0.5); }
+  .tBtn { position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center; text-align: center;
+    background: rgba(20,12,28,0.55); border: 3px solid rgba(239,224,192,0.45); color: #efe0c0; font-weight: bold; line-height: 1.05;
+    -webkit-user-select: none; user-select: none; }
+  .tBtn:active { background: rgba(255,211,107,0.45); }
+  #tRoll { width: 17vmin; height: 17vmin; right: calc(4vmin + env(safe-area-inset-right)); bottom: 32vmin; font-size: 3.2vmin; }
+  #tRoll b { font-size: 6vmin; display: block; }
+  #tUse { width: 15vmin; height: 15vmin; right: calc(23vmin + env(safe-area-inset-right)); bottom: 44vmin; font-size: 7vmin; }
+  #tPause { width: 10vmin; height: 10vmin; left: 50%; top: 2vmin; transform: translateX(-50%); font-size: 4.5vmin; border-radius: 30%; }
+  #tRotate { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: rgba(7,4,10,0.94); font-size: 22px; text-align: center; padding: 30px; }
+  #tRotate b { font-size: 64px; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
 <div id="wrap"><canvas id="game" width="960" height="640"></canvas></div>
+
+<div id="touch" class="hidden">
+  <div class="tBase" id="tMoveBase"></div><div class="tKnob" id="tMoveKnob"></div>
+  <div class="tBase" id="tAimBase"></div><div class="tKnob" id="tAimKnob"></div>
+  <div class="tBtn" id="tRoll"><span><b>&#x21BB;</b><span data-i18n>перекат</span></span></div>
+  <div class="tBtn" id="tUse">&#x270B;</div>
+  <div class="tBtn" id="tPause">&#10074;&#10074;</div>
+</div>
+<div id="tRotate" class="hidden"><b>&#x1F4F1;&#x21BA;</b><span data-i18n>Поверните телефон горизонтально</span></div>
 
 <div id="overlay">
   <!-- Главное меню -->
@@ -78,9 +107,9 @@
       <input id="codeInput" maxlength="6" placeholder="ABCDE" style="text-transform:uppercase; letter-spacing:4px; flex:2">
       <button id="btnJoin" data-i18n>Войти</button>
     </div>
-    <label data-i18n>Сеть</label>
-    <div class="seg"><button id="tOnline" data-i18n>Интернет</button><button id="tLocal" data-i18n>Тест на этом ПК</button></div>
-    <div class="hint" id="transportHint"></div>
+    <label class="pc-only" data-i18n>Сеть</label>
+    <div class="seg pc-only"><button id="tOnline" data-i18n>Интернет</button><button id="tLocal" data-i18n>Тест на этом ПК</button></div>
+    <div class="hint pc-only" id="transportHint"></div>
     <div id="menuStatus"></div>
     <button id="btnSettings" style="width:100%;margin-top:4px" data-i18n>Настройки</button>
     <div class="seg" id="langSeg" style="margin-top:10px"></div>
@@ -109,12 +138,12 @@
     <h3 data-i18n>Звук</h3>
     <div class="slider"><span data-i18n>Эффекты</span><input type="range" id="volSfx" min="0" max="100"><b id="volSfxV"></b></div>
     <div class="slider"><span data-i18n>Музыка</span><input type="range" id="volMus" min="0" max="100"><b id="volMusV"></b></div>
-    <h3 data-i18n>Управление</h3>
-    <div class="hint" style="margin:0 0 8px" data-i18n>Нажмите на клавишу действия и затем новую клавишу. Esc — отмена.</div>
-    <div id="setKeys" class="keys"></div>
-    <div class="hint" data-i18n>Мышь: ЛКМ — стрелять, ПКМ — перекат (всегда). Геймпад: левый стик — ходить, правый — стрелять, A / LB — перекат, X / Y — взаимодействие.</div>
+    <h3 class="pc-only" data-i18n>Управление</h3>
+    <div class="hint pc-only" style="margin:0 0 8px" data-i18n>Нажмите на клавишу действия и затем новую клавишу. Esc — отмена.</div>
+    <div id="setKeys" class="keys pc-only"></div>
+    <div class="hint pc-only" data-i18n>Мышь: ЛКМ — стрелять, ПКМ — перекат (всегда). Геймпад: левый стик — ходить, правый — стрелять, A / LB — перекат, X / Y — взаимодействие.</div>
     <div class="row">
-      <button id="btnResetKeys" data-i18n>Сбросить управление</button>
+      <button id="btnResetKeys" class="pc-only" data-i18n>Сбросить управление</button>
       <button class="gold" id="btnSetBack" data-i18n>Готово</button>
     </div>
   </div>
@@ -140,6 +169,7 @@
 <script src="js/i18n.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/input.js"></script>
+<script src="js/touch.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/net.js"></script>
 <script src="js/art.js"></script>

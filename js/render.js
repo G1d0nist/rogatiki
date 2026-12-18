@@ -438,7 +438,7 @@
           c.fillText(G.t('Собрано костей: {n}', { n: snap.rw.collected }) + (snap.rw.bonus ? G.t('  ·  бонус за глубину: +{n}', { n: snap.rw.bonus }) : ''), G.VW / 2, G.VH / 2 + 52);
           c.fillStyle = '#efe0c0';
         }
-        c.fillText(G.t(view.isHost ? 'Enter — вернуться в лагерь' : 'Ждём, пока хост вернёт всех в лагерь…'), G.VW / 2, G.VH / 2 + 92);
+        c.fillText(G.t(view.isHost ? (G.Touch && G.Touch.on ? 'Коснитесь экрана, чтобы вернуться в лагерь' : 'Enter — вернуться в лагерь') :'Ждём, пока хост вернёт всех в лагерь…'), G.VW / 2, G.VH / 2 + 92);
       }
     },
 

@@ -22,13 +22,16 @@
   // when — подходит ли сейчас; ok — выполнен ли (тогда шаг закрывается навсегда)
   const STEPS = [
     { id: 'portal', when: (v) => v.hub && !v.builtAny && v.bank < 8,
-      text: () => G.t('{m} — ходить. Встаньте в светящийся круг наверху, чтобы начать забег', { m: moveKeys() }),
+      text: () => (touch() ? G.t('Ведите пальцем слева, чтобы ходить. Встаньте в светящийся круг наверху')
+        : G.t('{m} — ходить. Встаньте в светящийся круг наверху, чтобы начать забег', { m: moveKeys() })),
       ok: (v) => !v.hub },
     { id: 'shoot', when: (v) => !v.hub && v.enemies > 0,
-      text: () => G.t('Мышь или {s} — стрелять. Победите всех врагов в комнате', { s: shootKeys() }),
+      text: () => (touch() ? G.t('Держите палец справа — стрельба (потяните, чтобы целиться). Победите всех врагов')
+        : G.t('Мышь или {s} — стрелять. Победите всех врагов в комнате', { s: shootKeys() })),
       ok: () => fireT > 1.2 },
     { id: 'roll', when: (v) => !v.hub && v.enemies > 0 && done.shoot,
-      text: () => G.t('{r} / ПКМ — перекат: во время переката вас нельзя ранить', { r: G.Settings.k('roll') }),
+      text: () => (touch() ? G.t('Кнопка «перекат»: во время переката вас нельзя ранить')
+        : G.t('{r} / ПКМ — перекат: во время переката вас нельзя ранить', { r: G.Settings.k('roll') })),
       ok: (v) => v.rolling },
     { id: 'item', when: (v) => !v.hub && v.freeItem,
       text: () => G.t('Подойдите к артефакту на пьедестале, чтобы взять его'),
@@ -41,6 +44,7 @@
       ok: (v) => v.builtAny },
   ];
 
+  function touch() { return !!(G.Touch && G.Touch.on); }
   function moveKeys() { const S = G.Settings; return S.k('up') + S.k('left') + S.k('down') + S.k('right'); }
   function shootKeys() { const S = G.Settings; return S.k('shootUp') + S.k('shootLeft') + S.k('shootDown') + S.k('shootRight'); }
 

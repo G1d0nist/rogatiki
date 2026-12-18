@@ -61,6 +61,13 @@
         ax = dx; ay = dy;
         fire = I.mouse.down;
       }
+      // Сенсорный экран
+      if (G.Touch && G.Touch.on) {
+        const t = G.Touch.sample(px, py);
+        if (t.mx || t.my) { mx = t.mx; my = t.my; }
+        if (t.fire) { ax = t.ax; ay = t.ay; fire = true; }
+        else if (!sx && !sy && !I.mouse.down) { ax = t.ax; ay = t.ay; }
+      }
       // Геймпад
       const p = I.pad();
       if (p) {
