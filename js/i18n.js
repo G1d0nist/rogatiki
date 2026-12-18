@@ -26,6 +26,15 @@
     'или войдите в комнату друга': ["or join a friend's room", 'або увійдіть до кімнати друга'],
     'Назад': ['Back', 'Назад'],
     'Как играть': ['How to play', 'Як грати'],
+    'Вставить': ['Paste', 'Вставити'],
+    'В буфере нет кода комнаты': ['No room code in the clipboard', 'У буфері немає коду кімнати'],
+    'Вставьте код в поле вручную': ['Paste the code into the field manually', 'Вставте код у поле вручну'],
+    'костей': ['bones', 'кісток'],
+    'последователей': ['followers', 'послідовників'],
+    'рекорд: этаж {f}': ['best: floor {f}', 'рекорд: поверх {f}'],
+    'Обучение': ['Tutorial', 'Навчання'],
+    'Показать подсказки заново': ['Show the tips again', 'Показати підказки знову'],
+    'Подсказки для новичка снова будут показаны': ['Beginner tips will be shown again', 'Підказки для новачка знову буде показано'],
     'Интернет': ['Internet', 'Інтернет'],
     'Тест на этом ПК': ['Test on this PC', 'Тест на цьому ПК'],
     'Настройки': ['Settings', 'Налаштування'],
@@ -359,6 +368,10 @@
     document.querySelectorAll('[data-i18n-ph]').forEach((el) => {
       if (!el.dataset.i18nPh) el.dataset.i18nPh = el.placeholder;
       el.placeholder = G.t(el.dataset.i18nPh);
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+      if (!el.dataset.i18nTitle) el.dataset.i18nTitle = el.title;
+      el.title = G.t(el.dataset.i18nTitle);
     });
   }
 

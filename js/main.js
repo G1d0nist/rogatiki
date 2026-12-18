@@ -26,6 +26,7 @@
 
   // ---------- UI ----------
   function show(id) {
+    if (id === 'menu') renderCampStats();
     for (const s of document.querySelectorAll('.screen')) s.classList.toggle('hidden', s.id !== id);
     $('overlay').classList.toggle('hidden', !id);
     fitScreens();
@@ -48,6 +49,30 @@
     clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 3500);
   }
   function setStatus(msg) { $('menuStatus').textContent = msg || ''; }
+
+  // Прогресс лагеря в главном меню: кости, последователи, лучший этаж (только если уже играли)
+  function renderCampStats() {
+    const el = $('campStats');
+    if (!el || !G.Store) return;
+    const s = G.Save.load();
+    if (!s.runs && !s.bones && !s.followers.length) { el.classList.add('hidden'); return; }
+    el.innerHTML = `<span>&#x1F9B4; <b>${s.bones}</b> ${G.t('костей')}</span>` +
+      `<span>&#x1F465; <b>${s.followers.length}</b> / ${G.MAX_FOLLOWERS} ${G.t('последователей')}</span>` +
+      (s.best ? `<span>&#x1F3C6; ${G.t('рекорд: этаж {f}', { f: `<b>${s.best}</b>` })}</span>` : '');
+    el.classList.remove('hidden');
+  }
+
+  // Код комнаты из текста: сам код или ссылка-приглашение с ?room=… / room%3D…
+  function extractCode(text) {
+    text = String(text || '');
+    const m = /room(?:=|%3D)([A-Za-z0-9]{4,6})/i.exec(text);
+    if (m) return m[1].toUpperCase();
+    // коды — 5 символов без похожих I, L, O, 0, 1; если в тексте одно слово — берём его как есть
+    const words = text.toUpperCase().match(/[A-Z0-9]+/g) || [];
+    if (words.length === 1 && words[0].length >= 4 && words[0].length <= 6) return words[0];
+    const w = words.filter((x) => /^[A-HJKMNP-Z2-9]{5}$/.test(x));
+    return w.length ? w[w.length - 1] : '';
+  }
 
   function renderLobby() {
     $('lobbyCode').textContent = App.role === 'solo' ? '—' : App.code;
@@ -503,17 +528,42 @@
       el.addEventListener('focus', () => { G.Input.typing = true; });
       el.addEventListener('blur', () => { G.Input.typing = false; });
     }
-    const setTransport = (t) => {
+    const NET_KEY = 'rogatiki.net';
+    const setTransport = (t, remember) => {
       App.transport = t;
+      if (remember) try { localStorage.setItem(NET_KEY, t); } catch (e) {}
       $('tOnline').classList.toggle('on', t === 'online');
       $('tLocal').classList.toggle('on', t === 'local');
       $('transportHint').textContent = G.t(t === 'online'
         ? 'Друзья подключаются из любого места по коду комнаты (нужен интернет).'
         : 'Для проверки: откройте игру во второй вкладке этого же браузера и подключитесь по коду.');
     };
-    $('tOnline').onclick = () => setTransport('online');
-    $('tLocal').onclick = () => setTransport('local');
-    setTransport(location.hash === '#local' ? 'local' : 'online');
+    $('tOnline').onclick = () => setTransport('online', true);
+    $('tLocal').onclick = () => setTransport('local', true);
+    // режим сети запоминается между запусками; на телефоне выбора нет — всегда интернет
+    let savedNet = null;
+    try { savedNet = localStorage.getItem(NET_KEY); } catch (e) {}
+    setTransport(location.hash === '#local' || (savedNet === 'local' && !G.Touch.on) ? 'local' : 'online');
+
+    // код комнаты: из буфера обмена кнопкой, а ссылку-приглашение в поле превращаем в код
+    const ci = $('codeInput');
+    ci.addEventListener('input', () => {
+      if (ci.value.length > 6 || /room/i.test(ci.value)) ci.value = extractCode(ci.value);
+    });
+    ci.addEventListener('paste', (e) => {
+      const txt = e.clipboardData && e.clipboardData.getData('text');
+      const code = extractCode(txt);
+      if (code) { e.preventDefault(); ci.value = code; setStatus(''); }
+    });
+    $('btnPaste').onclick = async () => {
+      let txt = '';
+      try { txt = await navigator.clipboard.readText(); }
+      catch (e) { ci.focus(); setStatus(G.t('Вставьте код в поле вручную')); return; }
+      const code = extractCode(txt);
+      if (!code) { setStatus(G.t('В буфере нет кода комнаты')); return; }
+      ci.value = code; setStatus('');
+    };
+    $('btnResetTut').onclick = () => { G.Tutorial.reset(); toast(G.t('Подсказки для новичка снова будут показаны')); };
 
     // Язык: кнопки EN / УКР / РУС; при смене перерисовываем всё, что собрано из текста
     const langSeg = $('langSeg');
@@ -528,7 +578,7 @@
       }
     };
     G.onLang(() => {
-      renderLang(); renderHelp(); setTransport(App.transport);
+      renderLang(); renderHelp(); setTransport(App.transport); renderCampStats();
       if (!$('lobby').classList.contains('hidden')) renderLobby();
       if (!$('settings').classList.contains('hidden')) buildSettings();
       G.Render.bgKey = '';

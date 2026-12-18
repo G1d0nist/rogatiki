@@ -23,6 +23,10 @@
   button:active { transform: translateY(3px); box-shadow: 0 1px 0 #1b1024; }
   .primary { background: #c0392b; }
   button.big { font-size: 21px; padding: 15px 16px; }
+  .row > button.icon { flex: 0 0 auto; padding: 8px 12px; font-size: 20px; }
+  #campStats { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 6px; }
+  #campStats span { background: rgba(0,0,0,0.3); border: 2px solid #2e2138; border-radius: 20px; padding: 4px 12px; font-size: 13px; color: #b9a6c4; }
+  #campStats b { color: #ffd36b; font-size: 15px; }
   .divider { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; color: #8c7a98; font-size: 13px; }
   .divider::before, .divider::after { content: ''; flex: 1; height: 2px; background: #2e2138; }
   .gold { background: #b8862b; }
@@ -101,6 +105,7 @@
     <div class="sub" data-i18n>кооперативный рогалик в мрачном подземелье</div>
     <label for="nameInput" data-i18n>Ваше имя</label>
     <input id="nameInput" maxlength="20" placeholder="Рогатик" data-i18n-ph>
+    <div id="campStats" class="hidden"></div>
     <div class="col">
       <button class="gold big" id="btnSolo" data-i18n>Играть одному</button>
       <button class="primary big" id="btnOnline" data-i18n>Играть с друзьями</button>
@@ -116,6 +121,7 @@
     <div class="divider"><span data-i18n>или войдите в комнату друга</span></div>
     <div class="row" style="margin-top:0">
       <input id="codeInput" maxlength="6" placeholder="ABCDE" autocomplete="off" style="text-transform:uppercase; letter-spacing:4px; flex:2">
+      <button id="btnPaste" class="icon" title="Вставить" data-i18n-title>&#x1F4CB;</button>
       <button id="btnJoin" data-i18n>Войти</button>
     </div>
     <label class="pc-only" data-i18n>Сеть</label>
@@ -146,6 +152,7 @@
     <div class="seg" id="langSeg"></div>
     <h3 data-i18n>Как играть</h3>
     <div class="help" id="menuHelp" style="margin-top:0"></div>
+    <button id="btnResetTut" style="width:100%;margin-top:8px;font-size:15px;padding:8px" data-i18n>Показать подсказки заново</button>
     <h3 data-i18n>Интерфейс</h3>
     <div id="setToggles" class="toggles"></div>
     <h3 data-i18n>Звук</h3>
